@@ -85,6 +85,7 @@ TRANSITIONS = {
 ENTRY_GATES = {
     "delegated": {
         "summarizing": ("sources_approved",),
+        "experimenting": ("sources_approved", "notes_approved"),
         "drafting": ("sources_approved", "notes_approved"),
         "review": ("draft_approved",),
         "done": ("review_signed_off",),

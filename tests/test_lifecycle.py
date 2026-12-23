@@ -68,8 +68,8 @@ WALKS = {
 EXPERIMENTAL_WALK = [
     ("gathering", []),
     ("summarizing", ["sources"]),
-    ("experimenting", []),
-    ("drafting", ["notes", "experiments"]),
+    ("experimenting", ["notes"]),
+    ("drafting", ["experiments"]),
     ("review", ["draft"]),
     ("done", ["review"]),
 ]

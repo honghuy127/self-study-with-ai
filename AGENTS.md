@@ -113,13 +113,12 @@ These gates must be approved before a study enters a state:
 
 <!-- BEGIN GENERATED: entry-gates -->
 - **interactive**: `assessing` needs scope_approved; `retained` needs evidence_approved, mastery_approved; `retained` also needs `experiments_approved` whenever that gate is not `n_a`
-- **delegated**: `summarizing` needs sources_approved; `drafting` needs sources_approved, notes_approved; `review` needs draft_approved; `done` needs review_signed_off; `drafting` also needs `experiments_approved` on experimental and mixed methodologies
+- **delegated**: `summarizing` needs sources_approved; `experimenting` needs sources_approved, notes_approved; `drafting` needs sources_approved, notes_approved; `review` needs draft_approved; `done` needs review_signed_off; `drafting` also needs `experiments_approved` on experimental and mixed methodologies
 - **paper-reading**: `analyzing` needs paper_approved; `presenting` needs analysis_approved; `review` needs deck_approved; `done` needs review_signed_off
 <!-- END GENERATED: entry-gates -->
 
-Stop at every gate, even where the tool would let you go on. For example, a
-delegated study needs its notes approved before its experiments start, although
-the tool checks that only at `drafting`.
+Stop at every gate and wait for the human. The tool refuses a move while a gate it
+needs is open.
 
 In interactive mode, gates guard a claim, not the learning. The task is agreed
 before an assessment, and only `retained` claims mastery. `closed` is a complete

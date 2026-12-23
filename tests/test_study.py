@@ -206,8 +206,8 @@ class StudyCliTests(unittest.TestCase):
         study.cmd_status_set(experimental, "gathering", "advancing")
         study.cmd_approve(experimental, "sources", "ok")
         study.cmd_status_set(experimental, "summarizing", "advancing")
-        study.cmd_status_set(experimental, "experimenting", "advancing")
         study.cmd_approve(experimental, "notes", "ok")
+        study.cmd_status_set(experimental, "experimenting", "advancing")
         with self.assertRaises(SystemExit):
             study.cmd_status_set(experimental, "drafting", "experiments gate still pending")
         study.cmd_approve(experimental, "experiments", "runs reviewed")
@@ -221,12 +221,16 @@ class StudyCliTests(unittest.TestCase):
             study.cmd_status_set(self.delegated, "experimenting", "source-only study")
         self.assertIn("status: summarizing", self.read_manifest(self.delegated))
 
-    def test_status_set_allows_experimenting_for_experimental(self) -> None:
+    def test_status_set_experimenting_requires_the_notes_gate(self) -> None:
         config = dict(DELEGATED_CONFIG, methodology="experimental")
         experimental = scaffold(self.tmp, "2026-08_exp", config)
         study.cmd_status_set(experimental, "gathering", "advancing")
         study.cmd_approve(experimental, "sources", "ok")
         study.cmd_status_set(experimental, "summarizing", "advancing")
+        with self.assertRaisesRegex(SystemExit, "notes_approved"):
+            study.cmd_status_set(experimental, "experimenting", "notes not approved")
+        self.assertIn("status: summarizing", self.read_manifest(experimental))
+        study.cmd_approve(experimental, "notes", "notes reviewed")
         self.assertEqual(study.cmd_status_set(experimental, "experimenting", "methodology runs experiments"), 0)
         self.assertIn("status: experimenting", self.read_manifest(experimental))
 
