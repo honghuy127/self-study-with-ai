@@ -164,7 +164,7 @@ GENERIC_QUESTIONS = (
 
 
 def render_brief(config: dict) -> str:
-    """Seed the brief with the intent's own questions.
+    """Seed the brief with the study's dimensions and the intent's own questions.
 
     Intent used to be a field that nothing downstream read. It now shapes two
     things: the questions the brief asks for here, and the sections
@@ -172,6 +172,11 @@ def render_brief(config: dict) -> str:
     gets the learner's short brief, where only the primary question is needed.
     """
     text = (TEMPLATES / BRIEF_TEMPLATE.get(config["mode"], "brief.md")).read_text(encoding="utf-8")
+    stated = {name: [config[name]] for name in ("mode", "intent", "assurance", "methodology")}
+    stated["deliverables"] = config["deliverables"] or ["none"]
+    for name, values in stated.items():
+        value = ", ".join(f"`{item}`" for item in values)
+        text = re.sub(rf"(?m)^(- {name.capitalize()}: )`[^`\n]*`", rf"\g<1>{value}", text, count=1)
     contract = INTENT_CONTRACTS.get(config["intent"])
     if contract is None:
         return text

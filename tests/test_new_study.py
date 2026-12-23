@@ -278,6 +278,29 @@ class CopyTemplatesTest(unittest.TestCase):
         text = (study / "study.yaml").read_text(encoding="utf-8")
         self.assertIn("experiments_approved: false", text)
 
+    def test_the_brief_states_the_dimensions_the_study_was_created_with(self):
+        chosen = (
+            {"mode": "paper-reading", "intent": "understand", "assurance": "grounded",
+             "methodology": "static-code", "deliverables": ["slides"]},
+            {"mode": "delegated", "intent": "compare", "assurance": "audited",
+             "methodology": "mixed", "deliverables": ["report", "slides"]},
+            {"mode": "delegated", "intent": "solve", "assurance": "quick",
+             "methodology": "experimental", "deliverables": []},
+        )  # fmt: skip
+        for number, config in enumerate(chosen):
+            with self.subTest(**config):
+                brief = (self.scaffold(f"2026-08_dims_{number}", **config) / "brief.md").read_text(encoding="utf-8")
+                stated = {
+                    name.lower(): value
+                    for name, value in re.findall(r"(?m)^- (Mode|Intent|Assurance|Methodology|Deliverables): (.*?) <!--", brief)
+                }
+                deliverables = ", ".join(f"`{name}`" for name in config["deliverables"]) or "`none`"
+                self.assertEqual(
+                    stated,
+                    {**{name: f"`{config[name]}`" for name in ("mode", "intent", "assurance", "methodology")},
+                     "deliverables": deliverables},
+                )  # fmt: skip
+
     def test_delegated_without_report_deliverable_skips_report(self):
         study = self.scaffold("2026-08_brief", deliverables=["decision-brief"])
         self.assertFalse((study / "report").exists())

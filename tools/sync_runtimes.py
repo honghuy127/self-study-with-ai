@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the OpenCode and Claude Code runtime layers and shared skills.
 
-The whole operating layer (six specialist agents and the lifecycle commands)
+The whole operating layer (the specialist agents and the lifecycle commands)
 used to exist only as OpenCode files, so the repo could not be driven from any
 other harness. The definitions now live once in `runtime/`, in a neutral
 frontmatter, and this tool renders them into each harness's dialect.
