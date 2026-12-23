@@ -97,7 +97,9 @@ class CrossReviewTests(unittest.TestCase):
         # The Codex sandbox does not cover MCP servers or plugins, so they must not load.
         self.assertIn("--ignore-user-config", codex)
         disabled = {codex[i + 1] for i, part in enumerate(codex) if part == "--disable"}
-        self.assertLessEqual({"apps", "plugins", "hooks"}, disabled)
+        self.assertLessEqual({"apps", "plugins", "hooks", "image_generation"}, disabled)
+        self.assertIn("--no-subagents", codex)
+        self.assertIn('approval_policy="never"', codex)
         self.assertEqual(codex[codex.index("--web-search") + 1], "disabled")
 
     def test_only_model_and_effort_are_taken_from_the_codex_config(self) -> None:
@@ -108,9 +110,7 @@ class CrossReviewTests(unittest.TestCase):
             'model = "gpt-x"\nmodel_reasoning_effort = "high"\n[mcp_servers.a]\ncommand = "a"\nmodel = "no"\n',
             encoding="utf-8",
         )
-        self.assertEqual(
-            cross_review.codex_preferences(), ["-c", 'model="gpt-x"', "-c", 'model_reasoning_effort="high"']
-        )
+        self.assertEqual(cross_review.codex_preferences(), ["--model", "gpt-x", "--effort", "high"])
 
     def test_unreadable_output_from_one_reviewer_does_not_cost_the_other_report(self) -> None:
         self.install("codex", CODEX_OK)

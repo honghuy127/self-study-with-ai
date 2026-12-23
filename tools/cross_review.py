@@ -141,9 +141,9 @@ def codex_preferences() -> list[str]:
     except (OSError, UnicodeDecodeError):
         return []
     options = []
-    for key in ("model", "model_reasoning_effort"):
+    for key, flag in (("model", "--model"), ("model_reasoning_effort", "--effort")):
         if match := re.search(rf'(?m)^{key}\s*=\s*"([^"]+)"', top_level):
-            options += ["-c", f'{key}="{match.group(1)}"']
+            options += [flag, match.group(1)]
     return options
 
 
@@ -157,11 +157,13 @@ def command(reviewer: str, last_message: Path) -> list[str]:
             "--no-session-persistence", "--output-format", "json",
         ]  # fmt: skip
     # The sandbox covers only the shell commands Codex runs. MCP servers, plugins
-    # and connectors live outside it, so they are not loaded at all.
+    # and connectors live outside it, so they are not loaded at all. A review
+    # needs no images and no subagents, and nobody is there to approve a request.
     return [
         "codex", "exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules",
         "--disable", "apps", "--disable", "plugins", "--disable", "hooks",
-        "--disable", "browser_use", "--disable", "computer_use", "--web-search", "disabled",
+        "--disable", "browser_use", "--disable", "computer_use", "--disable", "image_generation",
+        "--no-subagents", "--web-search", "disabled", "-c", 'approval_policy="never"',
         "-c", "project_doc_max_bytes=0", *codex_preferences(), "--ephemeral", "--color", "never",
         "--cd", str(ROOT), "--output-last-message", str(last_message), "-",
     ]  # fmt: skip
