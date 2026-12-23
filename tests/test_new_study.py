@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import check_all  # noqa: E402
 import new_study  # noqa: E402
 from new_study import (  # noqa: E402
     DELIVERABLES,
@@ -217,6 +221,21 @@ class CopyTemplatesTest(unittest.TestCase):
         event = json.loads((study / "events.jsonl").read_text(encoding="utf-8").splitlines()[0])
         self.assertEqual(event["type"], "init")
         self.assertEqual(event["mode"], "interactive")
+
+    def test_a_title_may_hold_quotes_and_backslashes(self):
+        template = (ROOT / "shared" / "templates" / "study.yaml").read_text(encoding="utf-8")
+        for title in ('Why \\sqrt(d_k) in "attention"?', "Vì sao chia cho \\sqrt{d_k}?", "a: b # c"):
+            with self.subTest(title=title):
+                self.assertEqual(yaml.safe_load(render_study_yaml(template, fields(title=title)))["title"], title)
+
+    def test_interactive_brief_needs_only_the_question(self):
+        study = self.scaffold("2026-08_brief_only", mode="interactive", intent="understand", deliverables=["learning-note"])
+        brief = study / "brief.md"
+        errors, _ = check_all.validate_brief(study)
+        self.assertEqual(errors, ["brief.md still has an unfilled primary question"])
+        text = re.sub(r"(?m)^- Primary question: .*$", "- Primary question: Vì sao chia cho sqrt(d_k)?", brief.read_text(encoding="utf-8"))
+        brief.write_text(text, encoding="utf-8")
+        self.assertEqual(check_all.validate_brief(study), ([], []))
 
     def test_delegated_scaffold(self):
         study = self.scaffold("2026-08_delegated")

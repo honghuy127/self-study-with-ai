@@ -1,21 +1,26 @@
 # Mastery record
 
 <!--
-Administered only after practice, with tutoring disabled. The learner
-completes the mastery task at help level none; the evaluator records, for
-each declared capability, whether it was demonstrated, with the learner's
-own words or derivation as evidence. No point tally: the verdict is
-demonstrated or needs practice. This record is never rewritten; later
-reviews append below.
+Used only when the learner asks for a mastery check. The task and the criterion
+are agreed before the attempt. The learner answers with no help; the assessor
+judges each capability from the learner's own words. No point tally. After the
+agreement, the first three sections change only together with a new agreement;
+later reviews append below.
 -->
 
 ## Mastery task
 
-[Restated from the brief]
+[The task, as the learner should see it]
 
-- Administered: [YYYY-MM-DD]
-- Help level: none
-- Evaluator: [who assessed, and whether they saw the intended answers]
+## What counts as demonstrated
+
+[What a passing answer must do, as the learner agreed to it. Shown with the
+task, so it must not give the answer away.]
+
+## Grading notes
+
+[Optional answer key for the assessor. The learner knows it exists and does not
+see it before the verdict.]
 
 ## Capabilities
 
@@ -25,8 +30,8 @@ reviews append below.
 
 ## Verdict
 
-[pass | needs-practice] [one-line rationale; on needs-practice, name the
-weakest capability and the targeted exercise to return to]
+[pass | needs-practice] [one-line rationale and the attempt record it rests on;
+on needs-practice, name the weakest capability]
 
 ## Reviews
 

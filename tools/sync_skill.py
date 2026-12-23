@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh the vendored dossier scripts from the conduct-cs-ai-research skill.
 
-The four dossier scripts are vendored under `tools/research/` and the skill
+The dossier scripts are vendored under `tools/research/` and the skill
 checkout is their upstream. The checkout lives next to this repo at
 `../cs-ai-research-skills` (a separate clone of honghuy127/cs-ai-research-skills,
 not part of this repo), linked from `.opencode/skills/conduct-cs-ai-research`.
@@ -39,7 +39,8 @@ SKILL_SCRIPTS = SKILL / "scripts"
 GITHUB_PLAYBOOK = SKILL / "references" / "github-collaboration.md"
 VENDORED = ROOT / "tools" / "research"
 PIN = VENDORED / "UPSTREAM.md"
-SCRIPTS = ("research_contract.py", "research_state.py", "capture_run.py", "audit_research.py")
+# The last two are imported by audit_research.py and travel with it.
+SCRIPTS = ("research_contract.py", "research_state.py", "capture_run.py", "audit_research.py", "check_markdown.py", "research_integrity.py")
 UPSTREAM_URL = "https://github.com/honghuy127/cs-ai-research-skills"
 
 

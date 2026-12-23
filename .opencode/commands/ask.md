@@ -12,10 +12,9 @@ in a chat window and lost. An inbox note keeps the property that matters,
 every claim traceable to something checked, at a fraction of the ceremony.
 
 1. Run `python3 tools/knowledge.py search "<question>"` first. If a unit
-   already answers it, show that unit and stop. Answering it again is how a
-   knowledge base rots into duplicates.
+   already answers it, show that unit and go further only if they want more.
 2. Create the note: `python3 tools/inbox.py new "<question>"`.
-3. Gather three to five sources at most, then stop. Verify each against a
+3. Use as few sources as settle the question, five at most. Verify each against a
    canonical page, DOI, or repository before citing it: exact title, authors,
    year, venue, or remote URL and commit. Never write a citation from memory.
    Prefer primary sources; a third-party summary backs only a hedged claim and
@@ -37,7 +36,8 @@ every claim traceable to something checked, at a fraction of the ceremony.
      `python3 tools/review.py schedule <unit-id> --in 7d`;
    - it turned out to be a real investigation:
      `python3 tools/inbox.py promote <note> --mode delegated`, and say plainly
-     that the inbox answer is not the study's answer.
+     that the inbox answer is not the study's answer;
+   - they want to understand it, not only have the answer: `/learn`.
 
-Never let this path turn into a study by accretion. Three to five sources,
-then either finish or promote.
+Never let this path turn into a study by accretion. At five sources, finish or
+promote.

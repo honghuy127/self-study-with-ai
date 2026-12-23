@@ -1,21 +1,19 @@
 # Learning journal
 
 <!--
-Append-only. One entry per meaningful exchange. Commit summaries; verbatim
-learner attempts stay local unless the learner opts in. Agents never rewrite
-past entries.
+Append-only. One entry per session or turning point, not per message. Quote the
+learner rather than improving their words. Past entries are never rewritten.
 
-Help levels:
-  0  restate the question only
-  1  point to the prerequisite or relevant variable
-  2  supply an intermediate equation or counterexample
-  3  show the step, then ask the learner to explain it back
+Help levels, when they matter (practice and anything later used as evidence):
+  0  no help beyond restating the question
+  1  pointed to the prerequisite or relevant variable
+  2  supplied an intermediate step or counterexample
+  3  shown the step or the full solution
 -->
 
 ## [YYYY-MM-DD] [topic]
 
-- Prompt: [the question or task as posed]
-- Learner response: [summary of the attempt]
-- Help level: [0-3]
-- Outcome: [landed | partially landed | missed, then corrected]
-- Follow-up: [what to revisit, if anything]
+- Worked on: [the question or task]
+- In the learner's words: [what they now say, or where they got stuck]
+- Help used: [0-3, if they were solving something]
+- Pick up at: [the next step the learner chose, or any open question]

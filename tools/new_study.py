@@ -10,7 +10,7 @@ Usage: python3 tools/new_study.py <slug> --mode interactive|delegated|paper-read
 - mode is required: interactive (tutored mastery), delegated (agent-run
   investigation), or paper-reading (agent analysis of one target paper and
   a comprehensive presentation); there is no default
-- interactive scaffolds learning/ and outputs/; delegated scaffolds report/,
+- interactive scaffolds a short brief, learning/ and outputs/; delegated scaffolds report/,
   slides/, and reviews/ as the deliverables request; paper-reading scaffolds
   an anchored analysis, deck plan, slides, and reviews/
 - report/ and slides/ are scaffolded only when listed as deliverables, so an
@@ -57,6 +57,8 @@ DEFAULT_DELIVERABLES = {
     "delegated": ["report", "slides"],
     "paper-reading": ["slides"],
 }
+DEFAULT_ASSURANCE = {"interactive": "quick", "delegated": "grounded", "paper-reading": "grounded"}
+BRIEF_TEMPLATE = {"interactive": "brief-interactive.md"}
 DEFAULT_STATUS = {"interactive": "scoped", "delegated": "proposed", "paper-reading": "proposed"}
 
 DELEGATED_GATES_BLOCK = """gates:
@@ -133,7 +135,7 @@ def render_study_yaml(template_text: str, fields: dict) -> str:
     """
     out = (
         template_text.replace('id: ""', f'id: "{fields["id"]}"')
-        .replace('title: ""', f'title: "{fields["title"]}"')
+        .replace('title: ""', f'title: {json.dumps(fields["title"], ensure_ascii=False)}')
         .replace('created: ""', f'created: "{fields["created"]}"')
         .replace("mode: delegated", f'mode: {fields["mode"]}')
         .replace("intent: survey", f'intent: {fields["intent"]}')
@@ -166,9 +168,10 @@ def render_brief(config: dict) -> str:
 
     Intent used to be a field that nothing downstream read. It now shapes two
     things: the questions the brief asks for here, and the sections
-    lint_report.py requires in the finished deliverable.
+    lint_report.py requires in the finished deliverable. An interactive study
+    gets the learner's short brief, where only the primary question is needed.
     """
-    text = (TEMPLATES / "brief.md").read_text(encoding="utf-8")
+    text = (TEMPLATES / BRIEF_TEMPLATE.get(config["mode"], "brief.md")).read_text(encoding="utf-8")
     contract = INTENT_CONTRACTS.get(config["intent"])
     if contract is None:
         return text
@@ -298,7 +301,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="defaults to understand (interactive/paper-reading) or survey (delegated)",
     )
-    ap.add_argument("--assurance", choices=ASSURANCES, default="grounded", help="evidence assurance level (default: grounded)")
+    ap.add_argument(
+        "--assurance",
+        choices=ASSURANCES,
+        default=None,
+        help="evidence assurance level; defaults to quick (interactive) or grounded (delegated, paper-reading)",
+    )
     ap.add_argument(
         "--methodology",
         choices=METHODOLOGIES,
@@ -354,13 +362,13 @@ def main(argv: list[str] | None = None) -> int:
     config = {
         "mode": mode,
         "intent": args.intent or DEFAULT_INTENT[mode],
-        "assurance": args.assurance,
+        "assurance": args.assurance or DEFAULT_ASSURANCE[mode],
         "methodology": args.methodology,
         "deliverables": deliverables,
         "report_style": args.report_style,
     }
     copy_templates(study, study_id, title, config)
-    if args.assurance == "audited":
+    if config["assurance"] == "audited":
         init_dossier(study, title)
 
     try:
@@ -369,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         shown = study.as_posix()  # STUDIES redirected outside the repo, as tests do
     print(f"created {shown}")
     if mode == "interactive":
-        print(f"next: fill studies/{study_id}/brief.md, then record the unaided baseline in learning/baseline.md")
+        print(f"next: put your question in studies/{study_id}/brief.md, or tell the tutor: /learn studies/{study_id}")
     elif mode == "paper-reading":
         print(f"next: fill studies/{study_id}/brief.md with the exact target paper and talk contract, then /read-paper studies/{study_id}")
     else:

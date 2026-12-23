@@ -60,11 +60,11 @@ def parse_interval(text: str) -> int:
     return count * {"": 1, "d": 1, "w": 7, "m": 30, "y": 365}[match.group(2)]
 
 
-def next_interval(current: int, result: str) -> int:
-    """Advance, hold, or reset on the ladder."""
+def next_interval(current: int, result: str, help_level: str = "none") -> int:
+    """Advance, hold, or reset on the ladder. A recall that needed help holds."""
     if result == "missed":
         return LADDER[0]
-    if result == "partial":
+    if result == "partial" or help_level != "none":
         return current if current in LADDER else LADDER[0]
     for rung in LADDER:
         if rung > current:
@@ -196,7 +196,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     on = today(args.on)
     state = review_state(unit)
     current = int(state.get("interval_days") or 0)
-    interval = next_interval(current, args.result)
+    interval = next_interval(current, args.result, args.help_level)
     due = on + dt.timedelta(days=interval)
     state.update(
         {

@@ -9,14 +9,14 @@ created: ""                # YYYY-MM-DD
 # Study dimensions. mode is required and explicit; the others have defaults.
 mode: delegated            # interactive | delegated | paper-reading (one target paper to a comprehensive deck)
 intent: survey             # understand | solve | build | compare | decide | refresh | survey
-assurance: grounded        # quick | grounded | audited; audited adds a .research dossier and claims ledger
+assurance: grounded        # quick | grounded | audited; interactive defaults to quick; audited adds a .research dossier and claims ledger
 methodology: source-only   # source-only | static-code | experimental | mixed
 deliverables:              # learning-note | implementation | decision-brief | report | slides | none
   - report
 report_style: neurips      # neurips | plain; used only when report is a deliverable
 
 status: proposed           # delegated: proposed | gathering | summarizing | experimenting | drafting | review | done
-                           # interactive: scoped | diagnosing | learning | practicing | assessing | retained
+                           # interactive: scoped | diagnosing | learning | practicing | assessing | retained | closed
                            # paper-reading: proposed | gathering | analyzing | presenting | review | done
 cleaned: ""                # set to a date by tools/cleanup_study.py at done-time cleanup
 audit_waiver: ""           # human-only reason to waive residual dossier-audit errors; agents never set this

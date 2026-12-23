@@ -8,9 +8,7 @@ correctness, statistical validity, ethics compliance, or reproducibility.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +17,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from check_markdown import MARKDOWN_SUFFIXES, split_outside_fences, strip_inline_code
 from research_contract import (
     EMPIRICAL_TYPES,
     EVIDENCE_BEARING_STATUSES,
@@ -32,7 +31,9 @@ from research_contract import (
     VALID_RESULT_KINDS,
     VALID_RUN_PHASES,
     VALID_RUN_STATUSES,
+    hash_file,
 )
+from research_integrity import check_contract
 from research_state import (
     validate as validate_dossier,
 )
@@ -81,13 +82,6 @@ def add(findings: list[dict], severity: str, code: str, message: str, record_id:
     findings.append(item)
 
 
-INLINE_CODE_RE = re.compile(r"(`+)([^`]*)\1")
-
-
-def strip_inline_code(line: str) -> str:
-    return INLINE_CODE_RE.sub(lambda match: " " * len(match.group(0)), line)
-
-
 def scan_file(path: Path, findings: list[dict], warn_non_text: bool = True) -> None:
     if not path.is_file():
         add(findings, "error", "missing-scan-target", str(path))
@@ -103,17 +97,13 @@ def scan_file(path: Path, findings: list[dict], warn_non_text: bool = True) -> N
         return
     # In Markdown deliverables, a marker quoted inside a code fence or inline
     # code span documents the convention rather than leaving a gap.
-    markdown = path.suffix.lower() in {".md", ".markdown", ".mdown", ".mkd"}
-    in_fence = False
-    for line_number, line in enumerate(text.splitlines(), start=1):
-        if markdown:
-            stripped = line.lstrip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                continue
-            if in_fence:
-                continue
-            line = strip_inline_code(line)
+    lines = text.splitlines()
+    if path.suffix.lower() in MARKDOWN_SUFFIXES:
+        outside, _ = split_outside_fences(lines)
+        numbered_lines = ((number, strip_inline_code(line)) for number, line in outside)
+    else:
+        numbered_lines = enumerate(lines, start=1)
+    for line_number, line in numbered_lines:
         for token in PLACEHOLDERS:
             if token in line:
                 add(findings, "error", "unresolved-placeholder", f"{path}:{line_number}: {token}")
@@ -125,14 +115,6 @@ def superseded_ids(records: list[dict]) -> set[str]:
         for record in records
         if isinstance(record.get("supersedes"), str) and record["supersedes"].strip()
     }
-
-
-def hash_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def artifact_path(raw_path: str, root: Path) -> Path:
@@ -231,6 +213,7 @@ def main() -> int:
         "--scan", action="append", default=[], help="manuscript or proposal text file to scan"
     )
     parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument("--integrity-contract", type=Path, help="auditor-supplied JSON checks (path relative to cwd)")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -707,6 +690,13 @@ def main() -> int:
             continue
         scan_file(resolved, findings)
 
+    integrity = None
+    if args.integrity_contract is not None:
+        integrity, integrity_findings = check_contract(
+            root, args.integrity_contract, claim_ids - superseded_claims
+        )
+        findings.extend(integrity_findings)
+
     counts = {
         severity: sum(1 for item in findings if item["severity"] == severity)
         for severity in ("error", "warning")
@@ -718,6 +708,20 @@ def main() -> int:
         "findings": findings,
         "certifies_scientific_validity": False,
     }
+    if integrity is not None:
+        report["integrity"] = integrity
+        report["scope"] = "structural traceability and declared integrity checks"
+        if not args.as_json:
+            print(f"integrity checks passed={len(integrity['passed'])}")
+            if "coverage" in integrity:
+                coverage = integrity["coverage"]
+                print(
+                    "integrity coverage "
+                    + " ".join(
+                        f"{state}={len(coverage[state])}"
+                        for state in ("passed", "failed", "manual", "not_assessed")
+                    )
+                )
     if args.as_json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

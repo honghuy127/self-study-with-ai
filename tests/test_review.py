@@ -37,6 +37,11 @@ class LadderTests(unittest.TestCase):
     def test_partial_holds_the_current_rung(self) -> None:
         self.assertEqual(review.next_interval(30, "partial"), 30)
 
+    def test_recall_with_a_hint_holds(self):
+        self.assertEqual(review.next_interval(30, "recalled", "hint"), 30)
+        self.assertEqual(review.next_interval(0, "recalled", "hint"), 1)
+        self.assertEqual(review.next_interval(30, "recalled", "none"), 90)
+
     def test_miss_drops_to_the_first_rung(self) -> None:
         self.assertEqual(review.next_interval(365, "missed"), 1)
 

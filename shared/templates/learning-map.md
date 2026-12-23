@@ -1,28 +1,22 @@
 # Concept map
 
 <!--
-Tutor-authored, updated as the session progresses. The route the learning
-takes, not a transcript of it.
+A sketch of the ground, shared with the learner. They choose the route through
+it, and it changes whenever their question does.
 -->
 
-## Target capability
+## Where I want to get to
 
-[Restated from the brief]
+[The learner's goal, in their words]
 
-## Prerequisites
+## Ideas on the way
 
-- [concept]: [status: solid | shaky | not yet touched]
+- [concept]: [solid | shaky | new | skipped by choice]
 
-## Concept path
+## Side questions
 
-[Ordered links from prerequisites to the target, e.g.
-independent sums -> variance of one term -> variance of the dot product ->
-normalization -> softmax behavior -> stated motivation versus derivation]
+- [question]: [answered in the journal | parked | became its own study]
 
-## Likely misconceptions
+## Misconceptions to watch for
 
 - [misconception]: [how it would surface, and the correction]
-
-## Transfer task
-
-[Restated from the brief]

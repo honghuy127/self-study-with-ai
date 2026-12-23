@@ -1,8 +1,9 @@
 # AGENTS.md
 
 Operating manual for any agent working in this repository, under any harness.
-Read it fully before touching a study. Claude Code users: also read
-[CLAUDE.md](CLAUDE.md), which covers only what differs there.
+Before touching a study, read the rules and the section for its mode. Claude
+Code users: also read [CLAUDE.md](CLAUDE.md), which covers only what differs
+there.
 
 ## What this repo is
 
@@ -10,10 +11,11 @@ Human-directed self-study over three first-class modes on one shared evidence
 kernel, with a knowledge base and a retrieval schedule around them so the
 effort compounds instead of evaporating.
 
-- **Interactive mode:** the tutor agent takes the human through diagnosis,
-  explanation, and practice; a separate assessor agent, which never sees the
-  tutoring history, administers an unaided assessment. Success means the human
-  can perform the target capability without assistance.
+- **Interactive mode:** the human learns with a tutor and leads: they choose
+  the question, the order, the depth, and when to stop. When they want to know
+  whether they can do it alone, a separate assessor, which never sees the
+  tutoring history, judges an unaided attempt. Success is what the learner set
+  out to be able to do.
 - **Delegated mode:** the human delegates an investigation and later consumes
   a traceable report. Success means the agents answered the approved questions
   at the requested assurance level.
@@ -35,8 +37,8 @@ A study is not the unit of value. What survives it is a knowledge unit in
    or DOI.
 2. **Zone discipline.** Each agent writes only inside its declared zone (see
    `runtime/agents/`). The writer has no web access and may only use material
-   present in `notes/`, `experiments/`, or the registry. The tutor may not
-   write the mastery record; the assessor may not read the tutoring history.
+   present in `notes/`, `experiments/`, or the registry. Teaching may not
+   touch the mastery record; the assessor may not read the tutoring history.
    Under OpenCode these are per-glob edit permissions; under Claude Code the
    zone is prose plus the `tools/zone_guard.py` hook. Either way, staying
    inside the zone is your responsibility.
@@ -45,7 +47,11 @@ A study is not the unit of value. What survives it is a knowledge unit in
    `python3 tools/study.py approve <study-id> <gate> --note "..."`. Do not
    hand-edit `status`; lifecycle state moves only through
    `python3 tools/study.py status-set`, which enforces the mode's transition
-   graph and gate preconditions. End a stage with a summary and stop.
+   graph and gate preconditions. In delegated and paper-reading modes, end a
+   stage with a summary and stop. In interactive mode, `status` is a bookmark
+   that you keep current, and you may record a gate once the learner has said
+   yes to that specific gate, with `--recorded-by agent` and their words in
+   `--note`; a general "go on" is not a yes.
    One asymmetry to know: `approve` also stamps `last_gate_verdict` into
    `study.yaml` (from `--verdict`, default `PASS`), which `check_all.py`
    requires for `done` and `retained` studies.
@@ -57,9 +63,9 @@ A study is not the unit of value. What survives it is a knowledge unit in
    when `core.hooksPath` points at `tools/hooks`), otherwise run
    `python3 tools/check_all.py --skip-finished` and
    `python3 -m ruff check tools tests` by hand. Finished studies (status
-   `done` or `retained`) are exempt from the offline gate: they were signed
-   off and change only through a human reopen, and re-checking them on every
-   commit gets slower with every archived study. The full
+   `done`, `retained`, or `closed`) are exempt from the offline gate: they
+   change only through a human reopen, and re-checking them on every commit
+   gets slower with every archived study. The full
    `python3 tools/check_all.py` (no flag) is the pre-review gate; run it when
    closing a study. CI is a single-leg backstop, not the primary check.
    What the repo tracks is machinery:
@@ -98,14 +104,15 @@ A study is not the unit of value. What survives it is a knowledge unit in
   `shared/glossary.md`, before gathering.
 - The `conduct-cs-ai-research` skill playbooks named in your agent definition;
   follow its gate vocabulary: `PASS`, `CONDITIONAL`, `FAIL`, `BLOCKED`,
-  `NOT_ASSESSED`, each with evidence and the next decisive action.
+  `NOT_ASSESSED`, each with evidence and the next decisive action. Tutoring
+  loads no playbook and reports no verdict.
 
 ## The transition graph
 
 Generated from `tools/contracts.py`, which is what `tools/study.py` enforces.
 
 <!-- BEGIN GENERATED: transitions -->
-- **interactive**: `scoped`->diagnosing, `diagnosing`->learning|scoped, `learning`->diagnosing|practicing, `practicing`->assessing|learning, `assessing`->learning|practicing|retained
+- **interactive**: `scoped`, `diagnosing`, `learning`, `practicing`, `assessing` in any order; any of them->`closed` and back; `assessing`->retained
 - **delegated**: `proposed`->gathering, `gathering`->proposed|summarizing, `summarizing`->drafting|experimenting|gathering, `experimenting`->drafting|summarizing, `drafting`->experimenting|review|summarizing, `review`->done|drafting|experimenting|gathering|summarizing, `done`->review
 - **paper-reading**: `proposed`->gathering, `gathering`->analyzing|proposed, `analyzing`->gathering|presenting, `presenting`->analyzing|review, `review`->analyzing|done|gathering|presenting, `done`->review
 <!-- END GENERATED: transitions -->
@@ -113,14 +120,16 @@ Generated from `tools/contracts.py`, which is what `tools/study.py` enforces.
 Gates required before entering a state:
 
 <!-- BEGIN GENERATED: entry-gates -->
-- **interactive**: `diagnosing` needs scope_approved; `learning` needs evidence_approved; `retained` needs mastery_approved; `retained` also needs `experiments_approved` whenever that gate is not `n_a`
+- **interactive**: `assessing` needs scope_approved; `retained` needs evidence_approved, mastery_approved; `retained` also needs `experiments_approved` whenever that gate is not `n_a`
 - **delegated**: `drafting` needs sources_approved, notes_approved; `review` needs draft_approved; `done` needs review_signed_off; `drafting` also needs `experiments_approved` on experimental and mixed methodologies
 - **paper-reading**: `analyzing` needs paper_approved; `presenting` needs analysis_approved; `review` needs deck_approved; `done` needs review_signed_off
 <!-- END GENERATED: entry-gates -->
 
-Backward edges exist on purpose: assessment can return to practice, review can
-return to drafting, and a finished non-interactive study can reopen into
-review for refresh work.
+Interactive gates bind where a claim is made, not where learning happens: the
+target is agreed before an assessment, and `retained` is the only state that
+claims mastery. `closed` is a complete ending without that claim. In the other
+modes, backward edges exist on purpose: review can return to drafting, and a
+finished study can reopen into review for refresh work.
 
 ## Contracts (fixed schemas, do not improvise)
 
@@ -147,8 +156,9 @@ review for refresh work.
   archive retrievability, and stale registry snapshots before any reopen, and
   exits non-zero if the archive is missing or fails its checksum. It never
   changes state; the move itself goes through `status-set`.
-- Evidence assurance profiles. `quick`: registry entries with canonical
-  metadata; notes only where the study needs them. `grounded` (default): local
+- Evidence assurance profiles. `quick` (default for interactive): registry
+  entries with canonical metadata; notes only where the study needs them.
+  `grounded` (default for the other modes): local
   snapshots for every cited doc, blog, and paper, plus anchored source notes.
   `audited`: grounded plus a `.research` dossier with evidence and claims
   ledgers plus independent review; the only profile that pays dossier cost.
@@ -202,13 +212,16 @@ review for refresh work.
   `python3 tools/build.py slides <study-dir>`. The talk gate requires a claim
   and locator mapping, a clean build and lint, and visual inspection of every
   rendered slide. Conventions live in `shared/templates/slides/README.md`.
-- `learning/` (interactive): `baseline.md` (unaided attempt, recorded before
-  any teaching), `map.md` (concept path and misconceptions), `journal.md`
-  (append-only exchange log with help levels), `practice/` (items from
-  `shared/templates/practice-item.md`), `mastery.md` (assessment record and
-  review log), `attempts/` (one timestamped record per administered
-  assessment, opened by `study.py assess`). Distillation lives in
-  `outputs/learning-note.md`.
+- `learning/` (interactive): `journal.md` (append-only, one entry per session
+  or turning point), and, when the learner wants them, `baseline.md` (a first
+  unaided try before teaching), `map.md` (concept sketch), `practice/` (items
+  from `shared/templates/practice-item.md`), `mastery.md` (assessment record
+  and review log), and `attempts/` (one timestamped record per assessment,
+  opened by `study.py assess`). The learner's own summary lives in
+  `outputs/learning-note.md`. The brief comes from
+  `shared/templates/brief-interactive.md`; only its primary question is needed.
+- `reviews/`: one report per reviewer and round, `r<N>-claude.md` and
+  `r<N>-codex.md`, written by `tools/cross_review.py`.
 - `shared/knowledge/<unit>.md`: from `shared/templates/knowledge-unit.md`, one
   question per page, with structured frontmatter. Managed with
   `tools/knowledge.py`; never hand-maintain `INDEX.md` or `index.json`.
@@ -219,47 +232,56 @@ review for refresh work.
   cheap path's output. Same evidence discipline as a note, a fraction of the
   ceremony.
 
-## Interactive mode: the tutor and assessor loop
+## Interactive mode: the learner leads
 
-The coordinator dispatches two different agents, and keeping them apart is
-what makes the result mean anything. An assessment administered by the agent
-that wrote the answers is not an assessment.
+The commands are in `runtime/commands/`; a harness without slash commands can
+follow those files directly.
 
-1. **Diagnose first.** The tutor records the learner's unaided attempt in
-   `learning/baseline.md` before teaching anything. Conversational prompts,
-   not quiz forms; "fuzzy, cannot recall" is a valid baseline.
-   `study.py assess` refuses to run while that file is still templated.
-2. **Plan the concept path** in `learning/map.md`: prerequisites, likely
-   misconceptions, and the transfer task.
-3. **Gather a minimum evidence packet** in `sources/`: the smallest source set
-   that can resolve the next uncertainty.
-4. **Teach through questions and hints.** Help levels: 0 restate the question;
-   1 point to the prerequisite; 2 supply an intermediate step or
-   counterexample; 3 show the step and ask the learner to explain it back.
-   Record each exchange in `learning/journal.md` with the level used.
-5. **Require learner production** before showing any polished synthesis.
-6. **Practice variation:** at least one near problem and one transfer problem
-   under `learning/practice/`, administered with
-   `python3 tools/study.py practice <study-id> --item <name>`, which prints the
-   problem and withholds the hints and solution. Do not open the item file
-   first: reading the solution and then administering the problem turns
-   practice into a walkthrough.
-7. **Assess without assistance** (`python3 tools/study.py assess <study-id>`):
-   the command opens a timestamped attempt record and prints the task with its
-   grading notes withheld. Dispatch the `assessor`, not the tutor, and do not
-   brief it on how the tutoring went. It records, per capability, demonstrated
-   or not, with the learner's verbatim words as evidence. The human then
-   approves the `mastery` gate.
-8. **On needs-practice**, return to `practicing` targeting the weakest
-   capability.
-9. **Distill** `outputs/learning-note.md` only after mastery, then write the
-   knowledge unit and schedule its first review.
-10. **Revisit** via `python3 tools/study.py revisit <study-id>` or
-    `python3 tools/review.py due`: delayed retrieval updates the review log but
-    never rewrites the mastery record.
+- **Talk in the main session.** `/learn` starts from a topic, a question, or an
+  existing study, and the main session tutors, following
+  `runtime/agents/tutor.md`. A subagent cannot hold a conversation with the
+  learner; dispatch the `tutor` only to draft a map or practice items, which
+  also keeps solutions off the screen.
+- **Offer, do not require.** A baseline, a concept map, practice, sources, and
+  an assessment can each be skipped, repeated, or done in any order. Say in a
+  line what one gives, then respect the answer. The learner may ask for a
+  hint, a full explanation, or the solution at any point.
+- **Stay honest.** Following the learner's lead covers the route, not the
+  facts. Say when something is wrong and why, separate sourced statements from
+  general knowledge, and record the help that was used.
+- **Practice** with `python3 tools/study.py practice <study-id> --item <name>`,
+  which prints the problem and withholds hints, solution, and earlier
+  attempts. Leave the item file closed until the learner has tried or asks.
+- **Assess on request.** The learner agrees to the task and to what counts as
+  demonstrated, `python3 tools/study.py assess <study-id>` opens an attempt
+  record, and the main session records the answer verbatim. The `assessor`
+  then judges the record alone; do not brief it on how the tutoring went. An
+  attempt that needed help is practice.
+- **Mastery rests on one attempt.** The `mastery` gate opens only when the
+  latest answered attempt used no help, has a `pass` from the assessor, and was
+  judged against the task and criterion the learner agreed to. A new target or
+  a new attempt withdraws an earlier approval.
+- **Finish in either of two ways.** `retained` needs an approved mastery
+  verdict. `closed` needs nothing and claims nothing, and the study can be
+  picked up again later. Either way, offer a learning note and a knowledge
+  unit; leave the unit's `mastery` fields empty unless there was a verdict.
+- **Revisit** via `python3 tools/study.py revisit <study-id>` or
+  `python3 tools/review.py due`: delayed retrieval updates the review log but
+  never rewrites the mastery record.
 
-Do not infer mastery from a delegated report; reading is not demonstrating.
+Do not infer mastery from a report, a conversation, or a finished note.
 Interactive studies do not scaffold `report/` or `slides/` unless declared.
+
+## Reviews: Claude and Codex
+
+When someone asks for a review, of a study draft or of a learner's own work,
+use `/review`. It runs `python3 tools/cross_review.py`, which sends the same
+files to Claude and to Codex, read-only and separately. Check their findings
+against the files before you pass them on, and say which reviewer found what.
+If one of them could not run, say so. The named files, and others that a
+reviewer opens to check them, go to both providers, so ask first when anything
+limits distribution. Neither reviewer can browse or see a rendered page; for a
+draft, those checks remain yours.
 
 ## Paper-reading mode: the analysis-to-deck loop
 
@@ -279,9 +301,9 @@ Interactive studies do not scaffold `report/` or `slides/` unless declared.
    the PDF to images, and inspect every slide for legibility, overflow,
    clipping, contrast, number consistency, and attribution. Stop for the deck
    gate.
-6. The reviewer independently traces every slide claim, number, equation, and
-   figure to the analysis and underlying paper locator, then checks the
-   rendered deck against the talk contract. Stop for review sign-off.
+6. `/review` independently traces every slide claim, number, equation, and
+   figure to the analysis and underlying paper locator; you check the rendered
+   deck against the talk contract. Stop for review sign-off.
 7. On sign-off, move to `done`, merge reusable understanding into `shared/`,
    run done-time cleanup, and stop.
 
@@ -292,17 +314,16 @@ does not demonstrate learner mastery.
 ## The cheap path
 
 Not every question deserves a study. `/ask` (or `python3 tools/inbox.py new`)
-answers one question with three to five verified sources into
-`shared/inbox/`, with the same anchoring discipline and an explicit
-"Not verified" section. Stop there, or graduate it:
+answers one question with up to five verified sources into `shared/inbox/`,
+with the same anchoring discipline and an explicit "Not verified" section. Stop there, or graduate it:
 
 - `python3 tools/inbox.py distill <note> --id <unit-id>` folds it into the
   knowledge base, then schedule a review.
 - `python3 tools/inbox.py promote <note> --mode <mode>` scaffolds a study. Say
   plainly that the inbox answer is not the study's answer.
 
-Never let the cheap path grow into a study by accretion. Three to five
-sources, then finish or promote.
+Never let the cheap path grow into a study by accretion. At five sources,
+finish or promote.
 
 ## Report writing style (all drafts)
 
@@ -341,8 +362,8 @@ sources, then finish or promote.
    review`.
 4. Stop and hand back to the human.
 
-When an interactive study reaches `retained`, merge new terms into
-`shared/glossary.md`, write or update the knowledge unit filling its `mastery`
-and `review` frontmatter from the mastery record, schedule the delayed review,
-then stop. Interactive studies keep their `learning/` record;
+When an interactive study reaches `retained`, offer to merge new terms into
+`shared/glossary.md`, to write or update the knowledge unit (its `mastery` and
+`review` frontmatter come from the mastery record), and to schedule the delayed
+review. Do what the learner takes up, then stop. Both `retained` and `closed` studies keep their `learning/` record;
 `tools/cleanup_study.py` refuses them.

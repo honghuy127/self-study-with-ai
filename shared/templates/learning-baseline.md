@@ -1,9 +1,9 @@
 # Baseline attempt
 
 <!--
-Tutor-administered, learner-owned. Record the unaided attempt BEFORE any
-teaching begins. Commit the scored summary; raw attempts stay local unless
-the learner opts in. Never overwritten by an agent revision.
+Optional. An unaided first try, before any teaching on this topic, so that you
+can see later what changed. Leave the file as it is to skip it. Once recorded,
+it is never overwritten; later corrections go in the journal.
 -->
 
 Date: [YYYY-MM-DD]
@@ -22,8 +22,3 @@ words.]
 ## Self-assessment
 
 [Which pieces feel least solid, in the learner's words]
-
-## Tutor read
-
-[What the attempt implies for the concept path: which prerequisites to
-revisit first. No corrections yet.]
