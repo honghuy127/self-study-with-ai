@@ -9,8 +9,10 @@
 Both reviewers get the same prompt, run at the same time, and never see each
 other's report. They can read this repository and change nothing: they start
 without your Claude and Codex settings, project instructions, MCP servers,
-plugins, or web access (your Codex model and effort are carried over). Each report lands in the study's `reviews/` as
-`r<N>-claude.md` and `r<N>-codex.md`; for files outside a study, in
+plugins, or web access. Two things of yours still reach Codex: its model and
+effort, which are carried over, and your personal `~/.codex/AGENTS.md`, for
+which the CLI documents no off switch. Each report lands in the study's `reviews/`
+as `r<N>-claude.md` and `r<N>-codex.md`; for files outside a study, in
 `shared/inbox/reviews/`. Agreement between two models is a hint, not proof:
 whoever ran this still checks the findings against the files.
 
@@ -72,7 +74,8 @@ READING = "Read them in full, and open the sources, notes, or code they rely on.
 READING_ATTEMPT = (
     "This is an unaided mastery attempt. Judge the answer from the attempt record, the study's brief.md, and "
     "learning/mastery.md alone. Do not open learning/journal.md, learning/map.md, learning/practice/, or outputs/: "
-    "they hold the tutoring and the worked solutions."
+    "they hold the tutoring and the worked solutions. The learner reads your report, so do not quote or paraphrase "
+    "the grading notes in it."
 )
 
 
@@ -272,16 +275,21 @@ def main(argv: list[str] | None = None) -> int:
     with ThreadPoolExecutor(max_workers=len(REVIEWERS)) as pool:
         running = {pool.submit(ask, reviewer, prompt, args.timeout): reviewer for reviewer in REVIEWERS}
         for done in as_completed(running):
+            # One reviewer's failure must not cost the other's report, nor a full disk a finished one.
             try:
                 report = done.result()
-            except Exception as exc:  # noqa: BLE001  one reviewer's failure must not cost the other's report
+            except Exception as exc:  # noqa: BLE001
                 report = Report(running[done], error=f"{type(exc).__name__}: {exc}")
             if report.error:
                 failed = True
                 print(f"{report.reviewer}: no review ({report.error})", flush=True)
-            else:
+                continue
+            try:
                 path = save(report, directory, number, sent, args.focus)
                 print(f"{report.reviewer}: {path.relative_to(ROOT).as_posix()}", flush=True)
+            except OSError as exc:
+                failed = True
+                print(f"{report.reviewer}: the report could not be saved ({exc}), so here it is:\n\n{report.text}\n", flush=True)
     return 1 if failed else 0
 
 

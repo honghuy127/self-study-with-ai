@@ -309,6 +309,12 @@ class StudyCliTests(unittest.TestCase):
         self.assertEqual(study.cmd_status_set(self.interactive, "scoped", "again"), 0)
         self.assertEqual(self.read_events(self.interactive), before)
 
+    def test_closing_a_closed_study_is_not_an_error(self) -> None:
+        study.cmd_status_set(self.interactive, "closed", "done for now")
+        before = self.read_events(self.interactive)
+        self.assertEqual(study.cmd_status_set(self.interactive, "closed", "again"), 0)
+        self.assertEqual(self.read_events(self.interactive), before)
+
     def test_status_set_rejects_terminal_state(self) -> None:
         # Interactive retained is genuinely terminal; only delegated done reopens.
         text = self.read_manifest(self.interactive).replace("status: scoped", "status: retained")
@@ -460,11 +466,15 @@ class StudyCliTests(unittest.TestCase):
         return study.attempts_of(study_dir or self.interactive)
 
     def answer_assessment(
-        self, study_dir: Path | None = None, help_used: str = "none", verdict: str = "pass: each step is there"
+        self,
+        study_dir: Path | None = None,
+        help_used: str = "none",
+        verdict: str = "pass: each step is there",
+        task: str = "Derive it unaided.",
     ) -> Path:
         """Take an assessment the way the learner, the main session, and the assessor would."""
         directory = study_dir or self.interactive
-        self.write_mastery_task(directory)
+        self.write_mastery_task(directory, task)
         with contextlib.redirect_stdout(io.StringIO()):
             study.cmd_approve(directory, "scope", "learner: yes, that task")
             study.cmd_assess(directory)
@@ -537,27 +547,50 @@ class StudyCliTests(unittest.TestCase):
         self.assertIn("Baseline: learning/baseline.md", self.attempts()[-1].read_text(encoding="utf-8"))
 
     def test_every_attempt_gets_its_own_record_and_names_earlier_ones(self) -> None:
-        first = self.answer_assessment(help_used="a hint on step 2", verdict="needs-practice: step 2")
+        first = self.answer_assessment()
         answered = first.read_text(encoding="utf-8")
         for expected in (2, 3):
             self.assertEqual(study.cmd_assess(self.interactive), 0)
             self.assertEqual(len(self.attempts()), expected)
         self.assertEqual(first.read_text(encoding="utf-8"), answered)
-        self.assertIn(f"{first.name} (help used: a hint on step 2)", self.attempts()[-1].read_text(encoding="utf-8"))
+        last = self.attempts()[-1].read_text(encoding="utf-8")
+        self.assertIn(f"{first.name} (help used: none)", last)
+        self.assertIn(f"{self.attempts()[1].name} (help used: not recorded; no answer recorded)", last)
+
+    def test_a_task_that_was_helped_with_or_failed_is_not_asked_again(self) -> None:
+        for number, (help_used, verdict, answered) in enumerate(
+            (("a hint on step 2", "pass", True), ("the full solution", "", False), ("none", "needs-practice: step 2", True))
+        ):
+            with self.subTest(help_used=help_used, verdict=verdict):
+                task = f"Task {number}."
+                record = self.answer_assessment(help_used=help_used, verdict=verdict, task=task)
+                if not answered:
+                    text = record.read_text(encoding="utf-8")
+                    response = study.read_attempt(record)["response"]
+                    record.write_text(text.replace(response, study.RESPONSE_PLACEHOLDER), encoding="utf-8")
+                count = len(self.attempts())
+                with self.assertRaises(SystemExit) as caught:
+                    study.cmd_assess(self.interactive)
+                self.assertIn(record.name, str(caught.exception))
+                self.assertIn("different task", str(caught.exception))
+                self.assertEqual(len(self.attempts()), count)
+        self.answer_assessment(task="Another one entirely.")
+        self.assertEqual(study.cmd_approve(self.interactive, "mastery", "accepted"), 0)
 
     def test_mastery_needs_an_answered_unaided_passing_attempt(self) -> None:
         with self.assertRaises(SystemExit) as caught:
             study.cmd_approve(self.interactive, "mastery", "it went well")
-        self.assertIn("no answered attempt", str(caught.exception))
-        for help_used, verdict, reason in (
+        self.assertIn("no attempt to approve", str(caught.exception))
+        cases = (
             ("a hint", "pass", "Help used"),
             ("none until the last step, then a hint", "pass", "Help used"),
             ("[fill in after the answer: none, or what help was given]", "pass", "Help used"),
             ("none", "needs-practice: step 2", "Verdict"),
             ("none", "[pass | needs-practice] [rationale]", "Verdict"),
-        ):
+        )
+        for number, (help_used, verdict, reason) in enumerate(cases):
             with self.subTest(help_used=help_used, verdict=verdict):
-                self.answer_assessment(help_used=help_used, verdict=verdict)
+                self.answer_assessment(help_used=help_used, verdict=verdict, task=f"Task {number}.")
                 with self.assertRaises(SystemExit) as caught:
                     study.cmd_approve(self.interactive, "mastery", "it went well")
                 self.assertIn(reason, str(caught.exception))
@@ -584,8 +617,159 @@ class StudyCliTests(unittest.TestCase):
         study.cmd_approve(self.interactive, "mastery", "accepted")
         study.cmd_assess(self.interactive)
         self.assertIn("mastery_approved: false", self.read_manifest(self.interactive))
-        # Opened but never answered: the earlier pass is still the latest result.
+        # The new attempt decides, so an unanswered one does not fall back on the earlier pass.
+        with self.assertRaises(SystemExit) as caught:
+            study.cmd_approve(self.interactive, "mastery", "accepted after all")
+        self.assertIn("no recorded answer", str(caught.exception))
+        # Unless it was opened by mistake and the learner removes it.
+        self.attempts()[-1].unlink()
         self.assertEqual(study.cmd_approve(self.interactive, "mastery", "accepted after all"), 0)
+
+    def approve_a_pass(self) -> Path:
+        """A study in `assessing` with every approval that `retained` needs."""
+        record = self.answer_assessment()
+        study.cmd_status_set(self.interactive, "assessing", "check")
+        study.cmd_approve(self.interactive, "evidence", "accepted")
+        study.cmd_approve(self.interactive, "mastery", "accepted")
+        return record
+
+    def test_retained_checks_the_approved_attempt_again(self) -> None:
+        def new_task(_: Path) -> None:
+            self.write_mastery_task(task="A different claim.")
+
+        def judged_again(record: Path) -> None:
+            text = record.read_text(encoding="utf-8")
+            record.write_text(text.replace("pass: each step", "needs-practice: no step"), encoding="utf-8")
+
+        def removed(record: Path) -> None:
+            record.unlink()
+
+        manifest, events = self.interactive / "study.yaml", self.interactive / "events.jsonl"
+        record = self.approve_a_pass()
+        approved = {path: path.read_text(encoding="utf-8") for path in (manifest, events, record)}
+        mastery = (self.interactive / "learning" / "mastery.md").read_text(encoding="utf-8")
+        for change in (new_task, judged_again, removed):
+            with self.subTest(change=change.__name__):
+                for path, text in approved.items():
+                    path.write_text(text, encoding="utf-8")
+                (self.interactive / "learning" / "mastery.md").write_text(mastery, encoding="utf-8")
+                change(record)
+                with self.assertRaises(SystemExit):
+                    study.cmd_status_set(self.interactive, "retained", "done")
+                self.assertIn("status: assessing", self.read_manifest(self.interactive))
+                self.assertIn("mastery_approved: false", self.read_manifest(self.interactive))
+        for path, text in approved.items():
+            path.write_text(text, encoding="utf-8")
+        self.assertEqual(study.cmd_status_set(self.interactive, "retained", "done"), 0)
+
+    def test_an_approval_for_another_attempt_does_not_carry_over(self) -> None:
+        self.approve_a_pass()
+        text = self.read_manifest(self.interactive)
+        study.cmd_assess(self.interactive)
+        newest = self.attempts()[-1]
+        newest.write_text(self.attempts()[0].read_text(encoding="utf-8"), encoding="utf-8")
+        (self.interactive / "study.yaml").write_text(text, encoding="utf-8")
+        with self.assertRaises(SystemExit) as caught:
+            study.cmd_status_set(self.interactive, "retained", "done")
+        self.assertIn("another attempt", str(caught.exception))
+        study.cmd_approve(self.interactive, "mastery", "accepted, the new one")
+        self.assertEqual(study.cmd_status_set(self.interactive, "retained", "done"), 0)
+
+    def test_restoring_an_old_task_does_not_restore_the_agreement(self) -> None:
+        self.answer_assessment()
+        self.write_mastery_task(task="B.")
+        study.cmd_approve(self.interactive, "scope", "learner: B instead")
+        self.write_mastery_task()
+        with self.assertRaises(SystemExit) as caught:
+            study.cmd_approve(self.interactive, "mastery", "the old pass")
+        self.assertIn("since agreed", str(caught.exception))
+
+    def test_an_attempt_without_an_agreed_task_carries_nothing(self) -> None:
+        attempts = self.interactive / "learning" / "attempts"
+        attempts.mkdir(exist_ok=True)
+        (attempts / "mastery_2026-01-01.md").write_text(
+            "# By hand\n\nHelp used: none\n\n## Learner response, verbatim\n\nyes\n\n## Verdict\n\npass\n", encoding="utf-8"
+        )
+        with self.assertRaises(SystemExit) as caught:
+            study.cmd_approve(self.interactive, "mastery", "by hand")
+        self.assertIn("does not name the agreed task", str(caught.exception))
+
+    def test_a_placeholder_is_not_a_task(self) -> None:
+        template = "[The task, as the learner should see it]"
+        for task in ("[TODO]", "TBD", "todo: write it", "[to be\nwritten]", "...", f"Something like this:\n\n{template}"):
+            with self.subTest(task=task):
+                self.write_mastery_task(task=task)
+                mastery = self.interactive / "learning" / "mastery.md"
+                mastery.write_text(
+                    mastery.read_text(encoding="utf-8").replace("## Part B\n\nThen say when it fails.\n\n", ""),
+                    encoding="utf-8",
+                )
+                self.assertEqual(study.contract_of(self.interactive), "")
+        for task in ("TODO apps: compare two designs.", "[a, b] is compact. Prove it.", "Giải thích hệ số."):
+            with self.subTest(task=task):
+                self.write_mastery_task(task=task)
+                self.assertNotEqual(study.contract_of(self.interactive), "")
+
+    def test_an_answer_key_under_another_heading_is_never_shown(self) -> None:
+        mastery = self.interactive / "learning" / "mastery.md"
+        for heading in ("## Answer key", "## Grading notes (assessor only)", "### Model solution", "## Answer: short"):
+            with self.subTest(heading=heading):
+                self.write_mastery_task()
+                text = mastery.read_text(encoding="utf-8").replace("## Grading notes", heading)
+                mastery.write_text(text, encoding="utf-8")
+                out = io.StringIO()
+                for command in (
+                    lambda: study.cmd_assess(self.interactive, show=True),
+                    lambda: study.cmd_assess(self.interactive),
+                    lambda: study.cmd_approve(self.interactive, "scope", "yes"),
+                    lambda: study.cmd_revisit(self.interactive, early=True),
+                ):
+                    with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as caught:
+                        command()
+                    self.assertIn("Grading notes", str(caught.exception))
+                self.assertNotIn("variance argument", out.getvalue())
+        self.write_mastery_task(task="Solve it.\n\n## Answer format\n\nOne line.")
+        self.assertEqual(study.cmd_approve(self.interactive, "scope", "yes"), 0)
+
+    def test_the_task_can_be_shown_before_it_is_agreed(self) -> None:
+        self.write_mastery_task()
+        before = self.read_manifest(self.interactive)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(study.main(["assess", str(self.interactive), "--show"]), 0)
+        self.assertIn("Derive it unaided", out.getvalue())
+        self.assertIn("Each step follows", out.getvalue())
+        self.assertIn("answer key", out.getvalue())
+        self.assertNotIn("variance argument", out.getvalue())
+        self.assertEqual(self.attempts(), [])
+        self.assertEqual(self.read_manifest(self.interactive), before)
+
+    def test_a_new_target_withdraws_every_approval_but_the_first_task_does_not(self) -> None:
+        directory = scaffold(self.tmp, "2026-08_lab", {**INTERACTIVE_CONFIG, "methodology": "experimental"})
+        for gate in ("scope", "evidence", "experiments"):
+            study.cmd_approve(directory, gate, "learner: yes")
+        self.write_mastery_task(directory)
+        study.cmd_approve(directory, "scope", "the first task spells the goal out")
+        for gate in ("evidence", "experiments"):
+            self.assertIn(f"{gate}_approved: true", self.read_manifest(directory))
+        self.write_mastery_task(directory, "Something else.")
+        study.cmd_approve(directory, "scope", "a new goal")
+        for gate in ("evidence", "experiments"):
+            self.assertIn(f"{gate}_approved: false", self.read_manifest(directory))
+
+    def test_a_renewed_agreement_keeps_its_details(self) -> None:
+        self.write_mastery_task()
+        study.cmd_approve(self.interactive, "scope", "yes")
+        study.cmd_approve(
+            self.interactive, "scope", "yes, but", evidence="read it", reopen="if the source moves", verdict="CONDITIONAL"
+        )
+        event = self.read_events(self.interactive)[-1]
+        self.assertEqual(event["type"], "scope-change")
+        self.assertEqual(
+            (event["verdict"], event["evidence_inspected"], event["reopen_condition"]),
+            ("CONDITIONAL", "read it", "if the source moves"),
+        )
+        self.assertIn('last_gate_verdict: "CONDITIONAL"', self.read_manifest(self.interactive))
 
     def test_a_retained_study_keeps_its_result(self) -> None:
         self.walk_interactive_to_assessing(self.interactive)
@@ -623,6 +807,20 @@ class StudyCliTests(unittest.TestCase):
                 study.cmd_revisit(self.interactive)
             self.assertEqual("Derive it unaided" in out.getvalue(), shown)
             self.assertNotIn("Accept only a variance argument", out.getvalue())
+
+    def test_revisit_shows_the_task_early_when_asked(self) -> None:
+        self.write_mastery_task()
+        mastery = self.interactive / "learning" / "mastery.md"
+        text = mastery.read_text(encoding="utf-8")
+        for reviews in ("", "- Next due: 2999-01-01\n"):
+            mastery.write_text(f"{text}\n## Reviews\n\n{reviews}", encoding="utf-8")
+            for flags, shown in (([], False), (["--early"], True)):
+                with self.subTest(reviews=reviews, flags=flags):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(study.main(["revisit", str(self.interactive), *flags]), 0)
+                    self.assertEqual("Derive it unaided" in out.getvalue(), shown)
+                    self.assertNotIn("variance argument", out.getvalue())
 
     def test_revisit_reports_future(self) -> None:
         mastery = self.interactive / "learning" / "mastery.md"

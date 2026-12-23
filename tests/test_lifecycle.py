@@ -229,8 +229,7 @@ class LifecycleWalkTests(unittest.TestCase):
             quiet(study.cmd_status_set, directory, "retained", "no attempt")
 
         pass_assessment(directory)
-        for gate in ("evidence", "mastery"):
-            quiet(study.cmd_approve, directory, gate, "approved")
+        quiet(study.cmd_approve, directory, "mastery", "approved")
         for source in ("scoped", "diagnosing", "learning", "practicing"):
             with self.subTest(source=source):
                 quiet(study.cmd_status_set, directory, source, "set up")
@@ -241,6 +240,8 @@ class LifecycleWalkTests(unittest.TestCase):
         methodology, deliverables, steps = WALKS["interactive"]
         directory = self.walk("interactive", methodology, deliverables, steps)
         for target in contracts.STATES["interactive"]:
+            if target == "retained":
+                continue
             with self.assertRaises(SystemExit):
                 quiet(study.cmd_status_set, directory, target, "nothing follows retained")
 

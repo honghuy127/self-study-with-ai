@@ -11,8 +11,10 @@ reports; the person who asked decides what changes.
 1. **Settle what is reviewed.** A named file: that file. A delegated or
    paper-reading study with no file: its draft. An interactive study with no
    file: ask which piece of work, for example a practice answer, a derivation,
-   code, a learning note, or a mastery attempt. Work that exists only in this
-   conversation goes into a file first, in their own words.
+   code, a learning note, or a mastery attempt. An attempt is reviewed after the
+   assessor's verdict, not before: a report would tell the learner what is
+   missing while the answer is still being judged. Work that exists only in
+   this conversation goes into a file first, in their own words.
 2. **For the review stage of a draft**, refuse unless `gates.draft_approved`
    (delegated) or `gates.deck_approved` (paper-reading) is true, and move the
    status to `review`. Run `python3 tools/lint_report.py <study-dir>` and, if

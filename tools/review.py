@@ -10,11 +10,13 @@ mastery record, but nothing read them. This is the part that reads them.
     python3 tools/review.py run attention.scale # ask the question, withhold the answer
     python3 tools/review.py record attention.scale --result recalled
     python3 tools/review.py schedule attention.scale --in 7d
+    python3 tools/review.py postpone attention.scale --in 3d
     python3 tools/review.py log --limit 20
 
 Scheduling is a fixed expanding ladder rather than a tuned SM-2: a recalled
-item moves out one rung, a partial recall repeats the current rung, and a
-miss drops back to the first. The ladder is legible, which matters more here
+item moves out one rung, a partial or hinted recall repeats the current
+interval, and a miss drops back to the first rung. Putting a review off moves
+its date and nothing else. The ladder is legible, which matters more here
 than optimality, and every outcome is appended to shared/review-log.jsonl so
 the record survives any change to the algorithm.
 """
@@ -61,11 +63,11 @@ def parse_interval(text: str) -> int:
 
 
 def next_interval(current: int, result: str, help_level: str = "none") -> int:
-    """Advance, hold, or reset on the ladder. A recall that needed help holds."""
+    """Advance on the ladder, hold, or start over. A recall that needed help holds, at one day or more."""
     if result == "missed":
         return LADDER[0]
     if result == "partial" or help_level != "none":
-        return current if current in LADDER else LADDER[0]
+        return max(current, LADDER[0])
     for rung in LADDER:
         if rung > current:
             return rung
@@ -96,6 +98,20 @@ def append_log(record: dict) -> None:
         handle.write(json.dumps({"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), **record}) + "\n")
 
 
+def last_review_date(text: str) -> str:
+    """The date in force in a mastery record, or ''.
+
+    Reviews are appended, so the last date counts even when an earlier entry
+    names a later one: a missed review comes back sooner.
+    """
+    for value in reversed(re.findall(r"(?im)^\s*(?:-\s*)?next due:\s*(\d{4}-\d{2}-\d{2})", text)):
+        try:
+            return dt.date.fromisoformat(value).isoformat()
+        except ValueError:
+            continue
+    return ""
+
+
 def mastery_due(on: dt.date) -> list[tuple[str, str, str]]:
     """Delayed reviews scheduled inside interactive mastery records.
 
@@ -108,13 +124,9 @@ def mastery_due(on: dt.date) -> list[tuple[str, str, str]]:
         if not root.is_dir():
             continue
         for mastery in sorted(root.glob("*/learning/mastery.md")):
-            text = mastery.read_text(encoding="utf-8")
-            dates = re.findall(r"(?im)^\s*(?:-\s*)?next due:\s*(\d{4}-\d{2}-\d{2})", text)
-            if not dates:
-                continue
-            latest = max(dates)
-            if dt.date.fromisoformat(latest) <= on:
-                found.append((mastery.parent.parent.name, latest, rel(mastery)))
+            due = last_review_date(mastery.read_text(encoding="utf-8"))
+            if due and dt.date.fromisoformat(due) <= on:
+                found.append((mastery.parent.parent.name, due, rel(mastery)))
     return found
 
 
@@ -241,6 +253,26 @@ def cmd_schedule(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_postpone(args: argparse.Namespace) -> int:
+    """Move the next review and leave the interval alone: a day put off is not a result."""
+    units = knowledge.by_id(knowledge.load_units())
+    unit = units.get(args.id)
+    if unit is None:
+        raise SystemExit(f"review: no unit with id {args.id!r}")
+    if not unit.next_due:
+        raise SystemExit(f"review: {args.id} has no review to put off; set one with schedule {args.id} --in 7d")
+    on = today(args.on)
+    due = (on + dt.timedelta(days=parse_interval(args.interval))).isoformat()
+    if due <= unit.next_due:
+        raise SystemExit(f"review: {args.id} is not due until {unit.next_due}; {due} would not put it off")
+    state = review_state(unit)
+    state["next_due"] = due
+    write_review_state(unit, state)
+    append_log({"unit": unit.id, "date": on.isoformat(), "result": "postponed", "next_due": due})
+    print(f"review: {unit.id} put off to {due}; its interval stays at {int(state.get('interval_days') or 0)}d")
+    return 0
+
+
 def cmd_log(args: argparse.Namespace) -> int:
     if not LOG.is_file():
         print("review: no review log yet")
@@ -282,13 +314,24 @@ def main(argv: list[str] | None = None) -> int:
     p_sched.add_argument("--in", dest="interval", required=True, help="7d, 3w, 6m, 1y")
     p_sched.add_argument("--on", default="", help="pretend today is this ISO date")
 
+    p_postpone = sub.add_parser("postpone", help="put a review off without changing its interval")
+    p_postpone.add_argument("id")
+    p_postpone.add_argument("--in", dest="interval", required=True, help="counted from today: 3d, 1w")
+    p_postpone.add_argument("--on", default="", help="pretend today is this ISO date")
+
     p_log = sub.add_parser("log", help="show recent review outcomes")
     p_log.add_argument("--limit", type=int, default=20)
 
     args = ap.parse_args(argv)
-    return {"due": cmd_due, "run": cmd_run, "record": cmd_record, "schedule": cmd_schedule, "log": cmd_log}[
-        args.command
-    ](args)
+    commands = {
+        "due": cmd_due,
+        "run": cmd_run,
+        "record": cmd_record,
+        "schedule": cmd_schedule,
+        "postpone": cmd_postpone,
+        "log": cmd_log,
+    }
+    return commands[args.command](args)
 
 
 if __name__ == "__main__":
