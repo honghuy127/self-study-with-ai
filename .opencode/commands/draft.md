@@ -4,44 +4,37 @@ agent: build
 ---
 
 <!-- Generated from runtime/commands/draft.md by tools/sync_runtimes.py. Edit the source, not this file. -->
-Advance the drafting pipeline for: $ARGUMENTS
+Move this delegated study to its next gate: $ARGUMENTS
 
-This command drives delegated studies only. For an interactive study, stop
-and follow the tutor loop in AGENTS.md. For paper-reading, stop and use
-`/read-paper` instead.
+Each run looks at where the study is, does the next step, and stops at the next
+human gate. Run it again to continue. For an interactive study use `/learn`
+instead, and for paper-reading use `/read-paper`.
 
-The command is idempotent: it reads current state, does the next ungated
-step, and stops at the next human gate. A later `/draft` run continues where
-the last one stopped.
+1. **Check.** Read `brief.md`, `study.yaml`, and `sources/registry.yaml`. Refuse
+   if `gates.sources_approved` is not `true`. Load the `conduct-cs-ai-research`
+   skill.
+2. **Notes**, if `gates.notes_approved` is not `true`:
+   - If the status is `gathering`, move it to `summarizing`.
+   - Dispatch one `summarizer` per source that is not yet `noted` or `rejected`,
+     in parallel. Each gets one source only.
+   - Stop. Ask the user to read `notes/` and approve them:
+     `python3 tools/study.py approve <study-id> notes --note "..."`.
+3. **Experiments**, only if the methodology is `experimental` or `mixed` and
+   `gates.experiments_approved` is not `true`:
+   - Move the status to `experimenting` and dispatch the `experimenter`.
+   - Stop. Ask the user to check `experiments/` and approve that gate.
 
-1. Read `brief.md`, `study.yaml`, and `sources/registry.yaml`. Refuse if
-   `gates.sources_approved` is not `true`.
-2. Load the `conduct-cs-ai-research` skill.
-3. If `gates.notes_approved` is not `true`: if the status is `gathering`,
-   move it first (`python3 tools/study.py status-set <study-id> summarizing
-   --note "..."`). Then dispatch the `summarizer`
-   subagent once per registered source whose `status` is not `noted` (run
-   them in parallel; each gets one source only). Then stop and ask the user
-   to review `notes/` and approve the notes gate (`python3
-   tools/study.py approve <study-id> notes --note "..."`) before re-running
-   `/draft`.
-4. If `study.yaml` says `methodology: experimental` or `methodology: mixed`
-   and `gates.experiments_approved` is not `true`: move the status to
-   `experimenting` (`python3 tools/study.py status-set <study-id>
-   experimenting --note "..."`), dispatch the
-   `experimenter`, then stop and ask the user to review `experiments/` and
-   approve the experiments gate. On `source-only` and `static-code`
-   methodologies this gate is `n_a`; skip the step entirely and never treat
-   it as unflipped.
-5. With the notes gate flipped (and the experiments gate too, on
-   experimental methodologies), move the status to `drafting` (`python3
-   tools/study.py status-set <study-id> drafting --note "..."`; the CLI
-   refuses unless the required gates are approved). Then dispatch the
-   `writer` subagent with the
-   study directory. The writer produces `notes/_synthesis.md`, then
-   `report/main.tex` and `report/refs.bib`.
-6. Ask the human to run `python3 tools/build.py report <study-dir>` and
-   `python3 tools/lint_report.py <study-dir>`; surface both outputs.
-7. Summarize the draft status and any `[RESULT PENDING]` markers. Remind the
-   user to approve the draft gate (`python3 tools/study.py approve
-   <study-id> draft --note "..."`) before `/review`.
+   On `source-only` and `static-code` the gate is `n_a`: skip this step.
+4. **Draft:**
+   - Move the status to `drafting`. The tool refuses while a gate is missing.
+   - Dispatch the `writer`. It writes `notes/_synthesis.md`, then each declared
+     deliverable: `report/main.tex` with `refs.bib`, and the deck in `slides/`.
+   - Have `python3 tools/build.py report|slides|both <study-dir>` and
+     `python3 tools/lint_report.py <study-dir>` run, by the user if you may not,
+     and show both outputs.
+   - Stop. Summarize the draft and any `[RESULT PENDING]` markers. Ask the user to
+     approve it before `/review`:
+     `python3 tools/study.py approve <study-id> draft --note "..."`.
+
+Move the status with
+`python3 tools/study.py status-set <study-id> <status> --note "..."`.

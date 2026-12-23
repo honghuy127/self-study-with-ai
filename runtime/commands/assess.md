@@ -36,15 +36,18 @@ The learner can ask for this at any time, including before any teaching.
    overrule: the verdict changes only if the `assessor` judges the same record
    again, given the disputed passage and the reviewers' points.
 7. They choose what follows:
-   - accept a pass: with their explicit yes to each, record the `evidence` gate
-     and the `mastery` gate (`--recorded-by agent`, quoting them), then move to
-     `retained`. A study that runs experiments also needs the `experiments`
-     gate: their yes that the runs hold up. `evidence` means that the sources
-     behind the material hold up; in a study without sources, tell them that it
-     rests on general knowledge and put that in the note. Offer a learning note, a knowledge unit with a
-     first review (`python3 tools/review.py schedule <unit-id> --in 7d`), and a
-     date to try the task again, as `- Next due: YYYY-MM-DD` under Reviews in
-     `learning/mastery.md`; `/review-due` brings it back;
+   - accept a pass: with their explicit yes to each, record the gates below
+     (`--recorded-by agent`, quoting them), then move to `retained`:
+     - `evidence`: the sources behind the material hold up. In a study without
+       sources, tell them that it rests on general knowledge and put that in the
+       note;
+     - `experiments`, only in a study that runs them: the runs hold up;
+     - `mastery`: they accept the verdict.
+
+     Offer a learning note, a knowledge unit with a first review
+     (`python3 tools/review.py schedule <unit-id> --in 7d`), and a date to try the
+     task again, as `- Next due: YYYY-MM-DD` under Reviews in
+     `learning/mastery.md`. `/review-due` brings it back;
    - practice the weak spot, or go back to learning;
    - stop here: `closed`, with no mastery claim.
 

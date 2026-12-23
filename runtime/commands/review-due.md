@@ -5,8 +5,6 @@ description: "Run today's retrieval practice across every knowledge unit and int
 
 Run the review queue: $ARGUMENTS
 
-Retrieval is the part of studying that survives the study.
-
 1. Run `python3 tools/review.py due`, passing through any `--on` argument.
 2. If nothing is due, say so and stop. Otherwise let the learner choose how
    many to do and in which order. To put one off, use `python3
@@ -21,18 +19,16 @@ Retrieval is the part of studying that survives the study.
    c. Once they have answered, compare it with the unit and agree on the
       result. Then record it: `python3 tools/review.py record <id> --result
       recalled|partial|missed --note "<what was missing, in their words>"`.
-      Grade honestly. A generous `recalled` schedules the next review too far
-      out and quietly loses the item.
-   d. On `partial` or `missed`, show the unit's answering sections
-      immediately, while the gap is still open, and say what the learner
-      actually got wrong rather than reassuring them.
-4. For each due interactive mastery review, run
+      Grade honestly: a generous `recalled` puts the next review too far away.
+   d. On `partial` or `missed`, show the unit's answer right away and say what
+      they got wrong, rather than reassuring them.
+4. For each mastery check that is due, run
    `python3 tools/study.py revisit <study-id>`, with `--early` if they want it
-   before its date or you passed `--on`. It prints the original task; show it, let them answer without help, then append the result and the next
-   date to the Reviews section of `learning/mastery.md`. Never rewrite the
-   original mastery record. To put a review off, append a new `- Next due:
-   YYYY-MM-DD` line there; to end the reviews, append `- Next due: none`. The
-   last line counts.
+   before its date or you passed `--on`. It prints the original task. Let them
+   answer without help, then add the result and the next date under Reviews in
+   `learning/mastery.md`. Never rewrite the rest of that record. To put a review
+   off, add a new `- Next due: YYYY-MM-DD` line; to end the reviews, add
+   `- Next due: none`. The last line counts.
 5. Finish with `python3 tools/knowledge.py index` so the index reflects the
    new schedule, and report what moved out, what came back, and what is now
    due next.

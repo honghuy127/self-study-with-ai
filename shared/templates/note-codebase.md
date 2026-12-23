@@ -18,9 +18,9 @@ commit: ""              # commit SHA the note was written against
 - Component scope: <which directories/files this note covers>
 - Tier: codebase
 
-## Purpose and role in the harness
+## Purpose and role in the system
 
-[What this component does in the agent's runtime. Anchor each claim:
+[What this component does and what depends on it. Anchor each claim:
 (`codex-rs/core/src/state.rs:120`), (`packages/opencode/src/session/index.ts#fork`),
 (file path + line or symbol).]
 

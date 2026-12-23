@@ -69,8 +69,8 @@ offer two or three next steps and let them choose. Speak their language.
   in their words; "fuzzy, cannot recall" is a useful answer.
 - `learning/map.md`: a sketch, when the topic has enough parts to need one.
 - `learning/practice/<item>.md`: from `shared/templates/practice-item.md`.
-  Keep its headings, because `study.py practice` prints only what stands under
-  `## Problem`.
+  Keep its headings. `study.py practice` prints the problem and headings that
+  belong to it, such as Context, Given, or Part, and withholds the rest.
 - `outputs/learning-note.md`: theirs, whenever they want one. Help them write
   it; its last line says whether there was a mastery check.
 

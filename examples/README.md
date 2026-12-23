@@ -1,101 +1,73 @@
-# examples/
+# Examples
 
-Two finished studies and the knowledge units they produced, tracked in git, so
-the workflow can be read rather than imagined and so CI has something real to
-validate.
+Two finished studies and the knowledge units they left behind. Read them to see
+what a study looks like at the end. They also give `tools/check_all.py`
+something real to check on a fresh clone, by the same rules as your own studies.
 
-`studies/` is gitignored by design: your reading and learning record is your
-data, not machinery. The cost is that a fresh clone would otherwise contain no
-study at all, leaving every per-study check group in `tools/check_all.py` with
-nothing to look at. These examples pay that cost back.
+| Folder | What it shows |
+|---|---|
+| `2026-08_scaled-dot-product-attention/` | The light path. Why are attention scores divided by the square root of the head dimension? One source, no experiments, `grounded` assurance. |
+| `2026-08_attention-logit-variance/` | The thorough path. It measures what the first study derived: `audited` assurance, two recorded runs, a claims ledger, and an independent replication behind every reported claim. |
+| `knowledge/` | The two knowledge units those studies led to. |
 
-`tools/check_all.py` validates `examples/` exactly as it validates `studies/`:
-same manifest schema, same artifact resolution, same brief check, same linter,
-same dossier audit. If a contract changes and these examples are not updated,
-CI fails.
+Both studies are signed off but not cleaned up, so you can see every file,
+including `reviews/`.
 
-## What is here
+Copy their shape, not their conclusions. Check the sources and the runs yourself
+before you rely on a result.
 
-- **`2026-08_scaled-dot-product-attention/`** is the light path: a delegated,
-  grounded, source-only `understand` study answering why attention scores are
-  divided by the square root of the head dimension. One source, signed off,
-  left uncleaned so the full shape including `reviews/` stays visible.
-- **`2026-08_attention-logit-variance/`** is the heavy one: the same question
-  at `audited` assurance and `experimental` methodology. It measures what the
-  first study derived, with two recorded runs, per-run manifests carrying
-  content hashes, a claims ledger, and an independent replication behind every
-  reported claim. It is the only study that exercises `audit_research.py`.
-- **`knowledge/`** holds what those studies left behind. AGENTS.md requires a
-  finished study to distill into a unit, so both examples would be incomplete
-  against their own contract without these. It is
-  also the only knowledge base that ships, which is what gives the `knowledge`
-  and `knowledge-base` check groups something to validate on a fresh clone.
+## Try the knowledge tools here
 
-Your own units live in `shared/knowledge/`, which is gitignored. The tools
-default there; point them here with `--dir`:
+Your own units go in `shared/knowledge/`. Point the tools at the examples with
+`--dir`:
 
 ```bash
 python3 tools/knowledge.py --dir examples/knowledge search "attention scaling"
 python3 tools/knowledge.py --dir examples/knowledge link
 ```
 
-Neither shipped unit carries a `review.next_due`. Review state is per-person,
-and a date baked into the repository would show up as overdue in every clone
-forever.
+The example units have no review date, because a date in the repository would
+soon be overdue for everyone.
 
-## Reproducing the audited study
+## Rerun the experiment
 
-Its numbers are real, produced on the machine that committed them, and its
-runs are deterministic:
+The runs are deterministic and need only the Python standard library. Each takes
+about 105 seconds.
 
 ```bash
 cd examples/2026-08_attention-logit-variance/experiments/logit-variance
 python3 run.py --seed 20260901 --out /tmp/main.json --label "main measurement"
-diff /tmp/main.json results/main.json      # expected: no output
+diff /tmp/main.json results/main.json      # no output means identical
 ```
 
-Standard library only, about 105 seconds per run. Verified byte-identical
-across Windows and Linux and across CPython 3.12 and 3.14.
+The results were byte-identical on Windows and Linux, with CPython 3.12 and
+3.14. A test does the same comparison. It is too slow for the normal gate, so run
+it by hand, from the repository root, after you change the experiment:
 
-## Two ways a committed dossier stops being portable
+```bash
+SSWA_REPRODUCE=1 python3 -m unittest tests.test_dossier_example.AuditedExampleTests.test_experiment_is_deterministic_from_its_seed
+```
 
-Both of these bit this example before it shipped. Neither is visible on the
-machine that created the dossier, so expect them if you commit one of your
-own.
+## If you commit an audited study of your own
 
-**Absolute paths.** `capture_run.py` records paths that resolve only on the
-machine that ran the experiment. `tools/research.py` relativizes after every
-capture, and `check_all.py` warns if it finds an absolute path left over; for
-a dossier captured before that existed, run `python3 tools/research.py
-<study-dir> relativize`.
+Two things can make its records fail on another machine, although they pass on
+yours:
 
-The same command normalizes Windows path separators, which matters more than
-it sounds. A relative path recorded as `.research\runs\x\manifest.json`
-resolves on Windows and reads as one strange filename on Linux, so the
-manifest looks unledgered and every claim linking that run fails behind it.
+- **Paths.** A run records absolute paths, and Windows paths use backslashes.
+  `tools/research.py` fixes both after each run. For older records, use
+  `python3 tools/research.py <study-dir> relativize`.
+- **Line endings.** The audit compares file hashes, and git can change line
+  endings on checkout. `.gitattributes` already prevents that for the recorded
+  files in `examples/` and `studies/`. Add a rule there if you keep yours
+  somewhere else.
 
-**Line endings.** The audit rehashes the recorded artifacts on every
-`check_all.py` run, so `.gitattributes` marks those paths `-text`. Without
-that, git's line-ending translation changes their bytes on checkout: the
-dossier verifies on the machine that captured it and looks tampered with
-everywhere else.
+On Windows with WSL, running `python3 tools/check_all.py` inside WSL catches
+both before you commit.
 
-If you have WSL, `wsl -e bash -lc "cd /mnt/c/... && python3
-tools/check_all.py"` catches both before you commit.
+## What is left out, and why
 
-## What these examples leave out
-
-The source snapshot under `2026-08_scaled-dot-product-attention/sources/docs/`
-is a provenance stub rather than a `pdftotext` extraction of the paper. This
-repo does not redistribute paper text, and an invented extraction would be
-exactly the fabrication the workflow exists to prevent. The stub records how
-to regenerate the real extraction, and the notes anchor to sections of the
-published paper so you can check every claim against your own copy.
-
-For the same reason the audited study cites no external source at all. Its
-dossier records `artifact-checked` evidence pointing at its own run outputs,
-an attestation that can be honestly made here. Claiming `full-text-checked` on
-a paper nobody in this repository read would not be.
-
-Treat both as shapes to copy, not as studies whose conclusions you should
-adopt without checking the sources and artifacts yourself.
+- **The paper's text.** This repository does not redistribute papers, so
+  `sources/docs/` in the first study holds a short note on how to extract the
+  text yourself. The study's notes point to sections of the published paper.
+- **External sources in the audited study.** It cites only its own runs. Nobody
+  read a paper in full for it, so it does not claim that anyone did.

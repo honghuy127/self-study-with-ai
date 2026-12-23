@@ -13,11 +13,11 @@ follow it yourself; a dispatched subagent cannot talk with the learner.
 
 1. **Find the starting point.**
    - A study directory: read `brief.md`, `study.yaml`, the last journal entry,
-     and the last note (`python3 tools/study.py status <id>` prints it), then
-     pick up where the learner left off or wherever they want. If
-     the study is `closed`, move it back to `learning`. A `retained` study
-     stays as it is; start a new one for the next question. If the mode is not
-     `interactive`, point to `/draft` or `/read-paper` instead.
+     and the last note (`python3 tools/study.py status <id>` prints it). Pick up
+     where the learner left off, or wherever they want. Move a `closed` study
+     back to `learning`. A `retained` study stays as it is; start a new one for
+     the next question. If the mode is not `interactive`, point to `/draft` or
+     `/read-paper` instead.
    - A topic or question: search what the repo already holds
      (`python3 tools/knowledge.py search "<question>"`) and mention a useful
      hit. Then scaffold with `python3 tools/new_study.py <slug> --title
@@ -38,6 +38,6 @@ follow it yourself; a dispatched subagent cannot talk with the learner.
    learner changes activity. Working states can follow each other in any
    order. The gates matter only for a mastery claim, see `/assess`.
 5. **Leave it easy to resume.** When they stop, add a journal entry with where
-   to pick up, unless they asked for fewer records. If they are finished without a mastery check, `closed` is a
-   complete ending. Offer to turn what they want to remember into a knowledge
-   unit with a review date.
+   to pick up, unless they asked for fewer records. If they are finished without
+   a mastery check, `closed` is a complete ending. Offer to turn what they want
+   to remember into a knowledge unit with a review date.

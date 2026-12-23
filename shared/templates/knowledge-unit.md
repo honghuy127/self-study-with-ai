@@ -17,14 +17,12 @@ superseded_by: ""
 
 # Title
 
-Distilled understanding from finished studies. Agents search this base with
-`python3 tools/knowledge.py search "<question>"` before gathering, so
-established results are reused rather than re-derived.
+One page, one question. Agents find it with `python3 tools/knowledge.py search`
+before they gather sources.
 
-Structure the page so retrieval practice works: `python3 tools/review.py run
-<id>` withholds any section whose heading starts with Answer, Claim,
-Explanation, Derivation, Evidence, or Worked, and shows the rest as context.
-So put the thing to be recalled under one of those headings.
+In a review, `python3 tools/review.py run <id>` hides every section whose heading
+starts with Answer, Claim, Explanation, Derivation, Evidence, or Worked, and shows
+the rest. Put what you want to recall under one of those headings.
 
 ## Answer
 

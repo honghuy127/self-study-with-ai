@@ -5,21 +5,20 @@ description: >-
 ---
 
 <!-- Generated from runtime/commands/gather.md by tools/sync_runtimes.py. Edit the source, not this file. -->
-Run the gathering stage for: $ARGUMENTS
+Gather sources for: $ARGUMENTS
 
-1. Read the study's `brief.md` and `study.yaml`. Refuse to proceed if the
-   brief's required fields (purpose, questions, scope, budgets, stop rules,
-   and the mode-specific contract) are still blank or templated. An
-   interactive study needs only its primary question.
-2. If the study status is `proposed`, move it first:
+1. Read `brief.md` and `study.yaml`. Do not go on while the purpose, questions,
+   scope, budget, stop rule, or the section for the mode is still blank or template
+   text. An interactive study needs only its primary question.
+2. If the status is `proposed`, move it:
    `python3 tools/study.py status-set <study-id> gathering --note "..."`.
 3. Load the `conduct-cs-ai-research` skill at
    `.opencode/skills/conduct-cs-ai-research/`.
-4. Dispatch the `researcher` subagent with the study directory and any extra
-   instructions from the user argument.
-5. When it returns, summarize: sources found, tiers, coverage limits, and
-   the gate verdict. In delegated mode, remind the user to approve the
-   sources gate before `/draft`. In paper-reading mode, require exactly one
-   `role: target-paper` entry and remind the user to approve the paper gate
-   before `/read-paper` continues. In interactive mode, go back to the
-   learner's question with what was found.
+4. Dispatch the `researcher` with the study directory and anything else the user
+   asked for.
+5. Report the sources found, their tiers, the limits of the search, and the gate
+   verdict. Then:
+   - delegated: ask the user to approve the sources before `/draft`;
+   - paper-reading: check that exactly one entry has `role: target-paper`, and ask
+     the user to approve the paper before `/read-paper`;
+   - interactive: go back to the learner's question with what you found.

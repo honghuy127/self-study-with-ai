@@ -28,7 +28,7 @@ supports. Same anchoring rule as a study note: page, section, or file:line.
 ## Not verified
 
 [What the answer does not cover, what could not be checked, and what would
-have to happen to check it. An empty section here is almost always a lie.]
+have to happen to check it. There is nearly always something.]
 
 ## Next step
 
