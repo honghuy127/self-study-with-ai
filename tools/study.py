@@ -8,8 +8,9 @@ Usage: python3 tools/study.py <command> [args]
   status-set  <id> <status> --note .. move the study along its transition graph
   approve     <id> <gate> --note ...  record a human gate decision
   practice    <id> [--item NAME]      interactive: administer a practice item, problem only
-  assess      <id>                    interactive: open the unaided mastery attempt
-  revisit     <id>                    interactive: show the task again when a review is due
+  assess      <id> [--show]           interactive: open the unaided mastery attempt; --show only
+                                      prints the task and the criterion, for the learner to agree to
+  revisit     <id> [--early]          interactive: show the task again when a review is due
   reopen      <id>                    report what reopening a finished study needs (read-only)
 
 This CLI is the only writer of lifecycle state and gate decisions. Every
@@ -33,12 +34,12 @@ from contracts import (
     EXPERIMENTAL_METHODOLOGIES,
     GATE_ALIASES,
     INTENT_CONTRACTS,
-    INTERACTIVE_WORKING,
     MODE_GATES,
     NEXT_ACTION,
     TRANSITIONS,
     required_gates,
 )
+from review import last_review_date
 
 ROOT = Path(__file__).resolve().parent.parent
 STUDIES = ROOT / "studies"
@@ -79,6 +80,16 @@ MASTERY_SECTIONS = (*AGREED_SECTIONS, "capabilities", "verdict", "reviews")
 ATTEMPT_SECTIONS = ("task as administered", "learner response, verbatim", "capability judgments", "verdict")
 RESPONSE_PLACEHOLDER = "[the learner's own words; never paraphrased into correctness]"
 
+# A section that is only a bracketed note or a to-do marker has not been written.
+UNWRITTEN_RE = re.compile(r"\[[^\[\]]*\]|(?:todo|tbd|tba|fixme)(?:\W*|\s*:.*)|none|n/?a|\W+", re.IGNORECASE)
+
+# A heading that announces the answer. The task and the criterion are shown to
+# the learner, so an answer key under such a heading would be shown with them.
+KEY_HEADING_RE = re.compile(
+    r"(?im)^#{2,6}[ \t]+((?:(?:model|reference|expected|sample|worked|correct)[ \t]+)?"
+    r"(?:answers?|solutions?)(?:[ \t]+key)?[ \t]*(?:[(:].*)?|(?:grading|marking|rubric|assessor)\b.*)$"
+)
+
 
 def require_interactive(study: Path, data: dict) -> None:
     if data.get("mode") != "interactive":
@@ -116,7 +127,7 @@ def cmd_status_set(study: Path, target: str, note: str) -> int:
     if mode not in TRANSITIONS:
         raise SystemExit(f"study: unknown mode {mode!r} in {study.name}")
     current = data.get("status")
-    if mode == "interactive" and target == current and current in INTERACTIVE_WORKING:
+    if mode == "interactive" and target == current:
         print(f"{study.name}: already {current}")
         return 0
     allowed = TRANSITIONS[mode].get(current, set())
@@ -135,6 +146,8 @@ def cmd_status_set(study: Path, target: str, note: str) -> int:
     for gate in required_gates(mode, target, methodology, gates):
         if gates.get(gate) is not True:
             raise SystemExit(f"study: entering {target!r} requires gate {gate}; approve it first")
+    if mode == "interactive" and target == "retained":
+        confirm_mastery(study)
 
     manifest = study / "study.yaml"
     text = manifest.read_text(encoding="utf-8")
@@ -199,17 +212,27 @@ def renew_scope(study: Path, status: object, record: dict) -> int:
     """Record a new agreement on the target of an interactive study.
 
     Refusing it would punish a learner for changing their mind. Approvals given
-    for the previous target do not carry over.
+    for the previous target do not carry over. Writing the first task spells out
+    the target that was agreed, so it withdraws nothing.
     """
     if status == "retained":
         raise SystemExit("study: a retained study keeps its target; start a new study for the next one")
-    unchanged = bool(record["contract"]) and record["contract"] == agreed_contract(study)
+    previous, contract = agreed_contract(study), record["contract"]
+    manifest = study / "study.yaml"
+    manifest.write_text(with_last_verdict(manifest.read_text(encoding="utf-8"), record["verdict"]), encoding="utf-8")
     append_event(study, {**record, "type": "scope-change"})
     print(f"recorded the new scope for {study.name}")
-    if not unchanged:
-        for gate in ("evidence_approved", "mastery_approved"):
+    if not contract or (previous and contract != previous):
+        for gate in ("evidence_approved", "experiments_approved", "mastery_approved"):
             reset_gate(study, gate, "the target changed")
     return 0
+
+
+def with_last_verdict(text: str, verdict: str) -> str:
+    """The manifest text with `last_gate_verdict` set, added at the end if it is missing."""
+    line = f'last_gate_verdict: "{verdict}"'
+    new_text, count = re.subn(r'(?m)^last_gate_verdict: "[^"]*"', line, text, count=1)
+    return new_text if count else f"{text.rstrip()}\n{line}\n"
 
 
 def cmd_approve(
@@ -240,8 +263,14 @@ def cmd_approve(
         "actor": "human",
         "recorded_by": recorded_by,
         "date": dt.date.today().isoformat(),
+        "verdict": verdict,
     }
+    if evidence:
+        record["evidence_inspected"] = evidence
+    if reopen:
+        record["reopen_condition"] = reopen
     if resolved == "scope_approved":
+        shown_sections(study)
         record["contract"] = contract_of(study)
         if not record["contract"]:
             print("note: no mastery task is written yet, so an assessment will ask for this agreement again")
@@ -257,20 +286,7 @@ def cmd_approve(
     new_text, count = re.subn(rf"(?m)^(  {resolved}: )false(\s*(?:#.*)?)$", r"\g<1>true\2", text, count=1)
     if count != 1:
         raise SystemExit(f"study: gate {resolved} not found as pending in {manifest}")
-    new_text, count = re.subn(
-        r'(?m)^last_gate_verdict: "[^"]*"', f'last_gate_verdict: "{verdict}"', new_text, count=1
-    )
-    if count != 1:
-        if not new_text.endswith("\n"):
-            new_text += "\n"
-        new_text += f'last_gate_verdict: "{verdict}"\n'
-    manifest.write_text(new_text, encoding="utf-8")
-
-    record["verdict"] = verdict
-    if evidence:
-        record["evidence_inspected"] = evidence
-    if reopen:
-        record["reopen_condition"] = reopen
+    manifest.write_text(with_last_verdict(new_text, verdict), encoding="utf-8")
     append_event(study, record)
     print(f"approved {resolved} for {study.name}")
     return 0
@@ -316,16 +332,38 @@ def known_sections(text: str, names: tuple[str, ...]) -> dict[str, str]:
     return found
 
 
+def flat(text: str) -> str:
+    """The text without its line breaks, so that re-wrapping it changes nothing."""
+    return " ".join(text.split())
+
+
+def is_written(text: str, template: str) -> bool:
+    """Whether someone filled a section in, rather than leaving a placeholder there."""
+    return not (UNWRITTEN_RE.fullmatch(flat(text)) or not text or (template and flat(template) in flat(text)))
+
+
 def agreed_sections(study: Path) -> dict[str, str]:
-    """Task, criterion, and answer key from learning/mastery.md; '' for one still as templated."""
+    """Task, criterion, and answer key from learning/mastery.md; '' for one not written yet."""
     mastery = study / "learning" / "mastery.md"
     if not mastery.is_file():
         raise SystemExit(f"study: {mastery} not found")
     written = known_sections(mastery.read_text(encoding="utf-8"), MASTERY_SECTIONS)
     template = known_sections((TEMPLATES / "learning-mastery.md").read_text(encoding="utf-8"), MASTERY_SECTIONS)
     return {
-        name: "" if written.get(name, "") == template.get(name) else written.get(name, "") for name in AGREED_SECTIONS
+        name: written[name] if is_written(written.get(name, ""), template.get(name, "")) else ""
+        for name in AGREED_SECTIONS
     }
+
+
+def shown_sections(study: Path) -> tuple[str, str, bool]:
+    """The task and the criterion, which the learner sees, and whether there is an answer key, which they do not."""
+    task, criterion, key = agreed_sections(study).values()
+    if match := KEY_HEADING_RE.search(f"{task}\n{criterion}"):
+        raise SystemExit(
+            f"study: learning/mastery.md has the heading {match.group(1).strip()!r} in the part the learner sees. "
+            "Move an answer key under '## Grading notes'; if it is part of the task, give it another heading."
+        )
+    return task, criterion, bool(key)
 
 
 def contract_of(study: Path) -> str:
@@ -368,21 +406,68 @@ def attempts_of(study: Path) -> list[Path]:
 
 
 def passing_attempt(study: Path) -> Path:
-    """The latest answered attempt, if it can carry a mastery claim; otherwise say what is missing."""
-    answered = [(path, attempt) for path in attempts_of(study) if (attempt := read_attempt(path))["response"]]
-    if not answered:
-        raise SystemExit(f"study: there is no answered attempt to approve; open one with study.py assess {study.name}")
-    path, attempt = answered[-1]
+    """The latest attempt, if it can carry a mastery claim; otherwise say what is missing."""
+    opened = attempts_of(study)
+    if not opened:
+        raise SystemExit(f"study: there is no attempt to approve; open one with study.py assess {study.name}")
+    path = opened[-1]
+    attempt = read_attempt(path)
     problem = ""
-    if attempt["help"].lower() != "none":
+    if not attempt["response"]:
+        problem = "it has no recorded answer (if it was opened by mistake, the learner can delete that file)"
+    elif attempt["help"].lower() != "none":
         problem = f"'Help used' says {attempt['help'] or 'nothing'!r}; only an attempt with 'none' shows unaided ability"
     elif not re.match(r"[*_`\s\[]*pass\b(?!\s*\|)", attempt["verdict"], re.IGNORECASE):
         problem = "its Verdict section does not start with 'pass'"
+    elif not attempt["contract"]:
+        problem = "it does not name the agreed task and criterion; study.py assess opens a record that does"
     elif attempt["contract"] != contract_of(study):
         problem = "the task, the criterion, or the grading notes changed after it was opened"
+    elif attempt["contract"] != agreed_contract(study):
+        problem = "the learner has since agreed to a different task or criterion"
     if problem:
         raise SystemExit(f"study: {path.name} cannot carry a mastery approval: {problem}")
     return path
+
+
+def confirm_mastery(study: Path) -> None:
+    """Check again, on entry to `retained`, that the approved attempt still carries the claim.
+
+    The task, the verdict, or the latest attempt can change after the approval.
+    Then the approval is withdrawn, so that it can be given again on what holds now.
+    """
+    approved = [
+        event.get("attempt", "")
+        for event in read_events(study)
+        if event.get("type") == "approval" and event.get("gate") == "mastery_approved"
+    ]
+    try:
+        problem = ""
+        if passing_attempt(study).relative_to(study).as_posix() != (approved[-1] if approved else ""):
+            problem = "study: the mastery approval was given for another attempt"
+    except SystemExit as exc:
+        problem = str(exc)
+    if problem:
+        reset_gate(study, "mastery_approved", "the approved attempt no longer carries it")
+        raise SystemExit(problem)
+
+
+def earlier_answers(study: Path, task: str) -> tuple[list[str], list[str]]:
+    """Earlier attempts at this same task, and the names of those that gave something away.
+
+    Help does, and so does a `needs-practice` verdict, which says what was missing.
+    """
+    listed, spoiled = [], []
+    for path in attempts_of(study):
+        attempt = read_attempt(path)
+        if flat(attempt["task"]) != flat(task):
+            continue
+        used = "" if attempt["help"].startswith("[") else attempt["help"]
+        answer = "" if attempt["response"] else "; no answer recorded"
+        listed.append(f"{path.name} (help used: {used or 'not recorded'}{answer})")
+        if (used and used.lower() != "none") or re.match(r"[*_`\s]*needs-practice\b", attempt["verdict"], re.IGNORECASE):
+            spoiled.append(path.name)
+    return listed, spoiled
 
 
 def show_problem(path: Path) -> bool:
@@ -435,21 +520,31 @@ def cmd_practice(study: Path, item: str = "") -> int:
     return 0
 
 
-def cmd_assess(study: Path) -> int:
-    """Open an unaided mastery attempt.
+def cmd_assess(study: Path, show: bool = False) -> int:
+    """Open an unaided mastery attempt, or with `show` only print what the learner is asked to agree to.
 
     Needs a task and a criterion the learner agreed to, and nothing else: no
     baseline and no particular route. The record names what was agreed, so a
     later change to the task or the criterion cannot pass unnoticed. Opening a
     new attempt withdraws an earlier mastery approval; the new result decides.
+    A task the learner was helped with, or was told they had not passed, cannot
+    be asked again: the answer would show recall.
     """
     data = load_manifest(study)
     require_interactive(study, data)
+    task, criterion, has_key = shown_sections(study)
+    shown = (
+        f"## Mastery task\n\n{task or '[not written yet]'}\n\n"
+        f"## What counts as demonstrated\n\n{criterion or '[not written yet]'}"
+    )
+    if has_key:
+        shown += "\n\n[there is an answer key for the assessor; it stays closed until the verdict]"
+    if show:
+        print(shown)
+        return 0
     if data.get("status") == "retained":
         raise SystemExit("study: this study is retained; use study.py revisit for a delayed review")
 
-    sections = agreed_sections(study)
-    task, criterion = (sections[name] for name in AGREED_SECTIONS[:2])
     if not task or not criterion:
         missing = "mastery task" if not task else "agreed criterion ('What counts as demonstrated')"
         raise SystemExit(f"study: learning/mastery.md has no {missing} yet. Write it with the learner, then assess.")
@@ -457,7 +552,14 @@ def cmd_assess(study: Path) -> int:
     if (data.get("gates") or {}).get("scope_approved") is not True or agreed_contract(study) != contract:
         raise SystemExit(
             "study: the learner has not agreed to the task and criterion as they now stand in learning/mastery.md. "
-            f"Show them both, then: python3 tools/study.py approve {study.name} scope --note \"<their words>\""
+            f"Show them both (study.py assess {study.name} --show), then: "
+            f"python3 tools/study.py approve {study.name} scope --note \"<their words>\""
+        )
+    earlier, spoiled = earlier_answers(study, task)
+    if spoiled:
+        raise SystemExit(
+            f"study: this task was already tried with help or judged needs-practice ({', '.join(spoiled)}), so "
+            "answering it again would show recall. Agree on a different task, or redo this one as practice."
         )
 
     baseline = study / "learning" / "baseline.md"
@@ -467,11 +569,6 @@ def cmd_assess(study: Path) -> int:
         if has_baseline
         else "Baseline: none recorded; this attempt shows present ability, not how much was gained"
     )
-    earlier = []
-    for path in attempts_of(study):
-        attempt = read_attempt(path)
-        if attempt["response"] and attempt["task"] == task:
-            earlier.append(f"{path.name} (help used: {attempt['help']})")
 
     attempts = study / "learning" / "attempts"
     attempts.mkdir(exist_ok=True)
@@ -486,7 +583,7 @@ def cmd_assess(study: Path) -> int:
         f"Agreed task and criterion: {contract}\n"
         "Help used: [fill in after the answer: none, or what help was given]\n"
         f"{baseline_line}\n"
-        f"Earlier answers to this same task: {'; '.join(earlier) or 'none'}\n\n"
+        f"Earlier attempts at this same task: {'; '.join(earlier) or 'none'}\n\n"
         f"## Task as administered\n\n{task}\n\n"
         f"## Learner response, verbatim\n\n{RESPONSE_PLACEHOLDER}\n\n"
         "## Capability judgments\n\n"
@@ -504,11 +601,9 @@ def cmd_assess(study: Path) -> int:
     print("mastery assessment: unaided; asking for help is fine and turns this attempt into practice")
     print(baseline_line)
     if earlier:
-        print(f"this same task was answered before: {'; '.join(earlier)}")
+        print(f"this same task was opened before: {'; '.join(earlier)}")
     print(f"attempt record: {record.relative_to(study).as_posix()}")
-    print(f"\n## Mastery task\n\n{task}\n\n## What counts as demonstrated\n\n{criterion}")
-    if sections["grading notes"]:
-        print("\n[there is an answer key for the assessor; it stays closed until the verdict]")
+    print(f"\n{shown}")
     print(
         "\nwhen finished, fill in 'Help used', get the assessor's verdict into the record, then record the decision:\n"
         f"  python3 tools/study.py approve {study.name} mastery --note \"...\""
@@ -516,24 +611,24 @@ def cmd_assess(study: Path) -> int:
     return 0
 
 
-def cmd_revisit(study: Path) -> int:
+def cmd_revisit(study: Path, early: bool = False) -> int:
+    """Show the mastery task again when its delayed review is due, or `early` when the learner wants it now."""
     data = load_manifest(study)
     require_interactive(study, data)
     mastery = study / "learning" / "mastery.md"
     if not mastery.is_file():
         raise SystemExit(f"study: {mastery} not found")
-    text = mastery.read_text(encoding="utf-8")
-    scheduled = re.findall(r"(?im)^\s*(?:-\s*)?next due:\s*(\d{4}-\d{2}-\d{2})", text)
-    if not scheduled:
+    today, due = dt.date.today().isoformat(), last_review_date(mastery.read_text(encoding="utf-8"))
+    if not due:
         print("no delayed review scheduled yet; append one under Reviews in learning/mastery.md")
-        return 0
-    # Reviews are appended, so the last date is the current one.
-    today, due = dt.date.today().isoformat(), scheduled[-1]
-    if due > today:
+    elif due > today:
         print(f"next retrieval is scheduled for {due}; nothing due today ({today})")
+    else:
+        print(f"due for retrieval today ({today}), scheduled {due}")
+    if not early and (not due or due > today):
+        print("to answer it now anyway: add --early")
         return 0
-    print(f"due for retrieval today ({today}), scheduled {due}")
-    print(f"\n## Mastery task\n\n{agreed_sections(study)['mastery task'] or '[no task recorded]'}")
+    print(f"\n## Mastery task\n\n{shown_sections(study)[0] or '[no task recorded]'}")
     print("\n[keep the learning note closed until the answer is complete, then append the result under Reviews]")
     return 0
 
@@ -690,6 +785,10 @@ def main(argv: list[str] | None = None) -> int:
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("study", help="study id or directory")
+        if name == "assess":
+            p.add_argument("--show", action="store_true", help="print the task and the criterion; open no attempt")
+        if name == "revisit":
+            p.add_argument("--early", action="store_true", help="show the task before its date")
 
     args = parser.parse_args(argv)
     study = resolve_study(args.study)
@@ -710,9 +809,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "practice":
         return cmd_practice(study, item=args.item)
     if args.command == "assess":
-        return cmd_assess(study)
+        return cmd_assess(study, show=args.show)
     if args.command == "revisit":
-        return cmd_revisit(study)
+        return cmd_revisit(study, early=args.early)
     if args.command == "reopen":
         return cmd_reopen(study)
     parser.error(f"unknown command {args.command}")

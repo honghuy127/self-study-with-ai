@@ -131,10 +131,13 @@ mastery check are there when you want them.
 
 Gates apply only to a claim of mastery (`retained`): you agree on the task
 before the attempt, the assessor judges what you wrote, and you decide whether
-to accept the verdict. The approval needs an answered attempt without help and
-with a `pass`; changing the target or trying again reopens it. Saying yes in
-the conversation is enough; the agent records it with your words. If you have what you came for, stop: `closed` is a
-complete ending that claims nothing, and you can pick the study up again.
+to accept the verdict. The approval needs your latest attempt to be answered
+without help and judged a `pass`; changing the target or trying again reopens
+it. After help or a `needs-practice`, the next check uses a different task,
+because repeating the same one would only show that you remember it. Saying yes
+in the conversation is enough; the agent records it with your words. If you
+have what you came for, stop: `closed` is a complete ending that claims
+nothing, and you can pick the study up again.
 
 Four dimensions are independent of the mode:
 
@@ -259,10 +262,12 @@ python3 tools/review.py due                          # what needs rehearsing tod
 python3 tools/review.py run attention.scale          # asks the question, withholds the answer
 python3 tools/review.py record attention.scale --result recalled
 python3 tools/review.py schedule attention.scale --in 7d
+python3 tools/review.py postpone attention.scale --in 3d   # not today; keeps the interval
 ```
 
 Scheduling is a fixed expanding ladder (1, 7, 30, 90, 180, 365 days): recalled
-moves out one rung, partial repeats the rung, missed drops to the first. Every
+moves out one rung, partial or with a hint repeats the interval, missed drops
+to the first. Every
 outcome is appended to `shared/review-log.jsonl`, so the record outlives any
 change to the algorithm. `review.py due` also surfaces delayed reviews
 scheduled inside interactive mastery records, so one command answers "what is
@@ -312,12 +317,12 @@ Human-driven, via the CLIs:
 | `python3 tools/study.py status-set <id> <status> --note "..."` | Moves along the transition graph; refuses invalid jumps and ungated entries |
 | `python3 tools/study.py approve <id> <gate> --note "..."` | Records a human gate decision in `events.jsonl`; `--verdict`, `--evidence`, `--reopen` |
 | `python3 tools/study.py practice <id> --item <name>` | Prints the problem, withholds hints and solution, logs the attempt |
-| `python3 tools/study.py assess <id>` | Opens a new attempt record and prints the task and the criterion; refuses until you have agreed to both |
-| `python3 tools/study.py revisit <id>` | Lists due delayed-review items for an interactive study |
+| `python3 tools/study.py assess <id>` | Opens a new attempt record and prints the task and the criterion; refuses until you have agreed to both. `--show` only prints them |
+| `python3 tools/study.py revisit <id>` | Shows the mastery task again when its delayed review is due; `--early` shows it before that |
 | `python3 tools/study.py reopen <id>` | Read-only report of what a finished study needs to reopen |
 | `python3 tools/knowledge.py search "<question>"` | What the repo already knows. Run this before gathering |
 | `python3 tools/knowledge.py new\|index\|link\|show\|supersede` | Create, index, validate, read, retire knowledge units |
-| `python3 tools/review.py due\|run\|record\|schedule\|log` | The retrieval loop |
+| `python3 tools/review.py due\|run\|record\|schedule\|postpone\|log` | The retrieval loop |
 | `python3 tools/inbox.py new\|list\|promote\|distill` | The cheap path, and its two graduations |
 | `python3 tools/inbox.py queue add\|list\|start` | Reading queue, straight into a paper-reading study |
 | `python3 tools/cross_review.py <id> [file] --focus "..."` | One read-only review from Claude and one from Codex; `--dry-run` shows the prompt first |
@@ -328,9 +333,10 @@ Ask for a review of anything: a report draft, a derivation, a practice answer,
 a learning note. `tools/cross_review.py` gives the same files to the `claude`
 and `codex` CLIs, which work separately, and saves both reports in the study's
 `reviews/`. Both start without your settings, plugins, MCP servers, or web
-access, and can read this repository but not change it. The agent then checks the findings
-against your files and tells you which ones hold and who found them. You
-decide what to change.
+access, and can read this repository but not change it. Codex does still read
+your personal `~/.codex/AGENTS.md`, if you have one. The agent then checks the
+findings against your files and tells you which ones hold and who found them.
+You decide what to change.
 
 This needs both CLIs installed and signed in, and it uses your quota on each.
 If one is missing, you get the other report and a clear note that there was
@@ -482,7 +488,7 @@ tools/
 ├── study.py                   # lifecycle CLI: status, status-set, approve, practice, assess, revisit, reopen
 ├── new_study.py               # scaffolder (--mode required)
 ├── knowledge.py               # knowledge base: new, index, search, link, show, supersede
-├── review.py                  # retrieval: due, run, record, schedule, log
+├── review.py                  # retrieval: due, run, record, schedule, postpone, log
 ├── inbox.py                   # cheap path and reading queue
 ├── cross_review.py            # one review from Claude and one from Codex, read-only and separate
 ├── build.py                   # latexmk/tectonic wrapper for report/ and slides/

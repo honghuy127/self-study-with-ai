@@ -126,6 +126,23 @@ class CrossReviewTests(unittest.TestCase):
                 self.assertIn("claude: no review", out)
                 self.assertIn("-codex.md", out)
 
+    def test_a_report_that_cannot_be_saved_is_printed_and_the_other_is_kept(self) -> None:
+        self.install("claude", CLAUDE_OK)
+        self.install("codex", CODEX_OK)
+        save = cross_review.save
+
+        def full_disk(report, *args):
+            if report.reviewer == "claude":
+                raise OSError("disk full")
+            return save(report, *args)
+
+        with mock.patch.object(cross_review, "save", full_disk):
+            code, out = self.run_tool("2026-08_learn", "learning/answer.md")
+        self.assertEqual(code, 1)
+        self.assertIn("disk full", out)
+        self.assertIn("claude says step 2 fails", out)
+        self.assertTrue((self.study / "reviews" / "r1-codex.md").is_file())
+
     def test_the_record_names_the_version_that_was_sent(self) -> None:
         before = cross_review.fingerprint(self.answer)
         self.install("claude", CLAUDE_OK)
@@ -149,6 +166,7 @@ class CrossReviewTests(unittest.TestCase):
         for name, kept_closed in (("learning/attempts/mastery_x.md", True), ("learning/answer.md", False)):
             _, out = self.run_tool("2026-08_learn", name, "--dry-run")
             self.assertEqual("Do not open learning/journal.md" in out, kept_closed)
+            self.assertEqual("do not quote or paraphrase the grading notes" in out, kept_closed)
 
     def test_a_missing_or_failing_reviewer_is_named_and_the_other_is_kept(self) -> None:
         self.install("claude", CLAUDE_OK)

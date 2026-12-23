@@ -42,6 +42,11 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(review.next_interval(0, "recalled", "hint"), 1)
         self.assertEqual(review.next_interval(30, "recalled", "none"), 90)
 
+    def test_an_interval_of_the_learners_own_is_held_as_it_is(self) -> None:
+        self.assertEqual(review.next_interval(14, "recalled", "hint"), 14)
+        self.assertEqual(review.next_interval(14, "partial"), 14)
+        self.assertEqual(review.next_interval(14, "recalled"), 30)
+
     def test_miss_drops_to_the_first_rung(self) -> None:
         self.assertEqual(review.next_interval(365, "missed"), 1)
 
@@ -136,8 +141,32 @@ class ReviewQueueTests(unittest.TestCase):
         unit = knowledge.by_id(knowledge.load_units(self.base))["attention.scale"]
         self.assertEqual(unit.next_due, "2026-09-16")
 
+    def test_postponing_keeps_the_interval(self) -> None:
+        write_unit(self.base, "attention.scale")
+        quiet(review.main, ["schedule", "attention.scale", "--in", "90d", "--on", "2026-01-01"])
+        quiet(review.main, ["postpone", "attention.scale", "--in", "3d", "--on", "2026-04-01"])
+        unit = knowledge.by_id(knowledge.load_units(self.base))["attention.scale"]
+        self.assertEqual(unit.next_due, "2026-04-04")
+        quiet(review.main, ["record", "attention.scale", "--result", "recalled", "--on", "2026-04-04"])
+        unit = knowledge.by_id(knowledge.load_units(self.base))["attention.scale"]
+        self.assertEqual(unit.meta["review"]["interval_days"], 180)
+
+    def test_only_a_scheduled_review_can_be_put_off(self) -> None:
+        write_unit(self.base, "attention.scale")
+        with self.assertRaises(SystemExit):
+            review.main(["postpone", "attention.scale", "--in", "3d"])
+        quiet(review.main, ["schedule", "attention.scale", "--in", "90d", "--on", "2026-01-01"])
+        with self.assertRaises(SystemExit) as caught:
+            review.main(["postpone", "attention.scale", "--in", "3d", "--on", "2026-01-02"])
+        self.assertIn("not due until", str(caught.exception))
+
     def test_unknown_unit_is_refused(self) -> None:
-        for argv in (["run", "nope"], ["record", "nope", "--result", "recalled"], ["schedule", "nope", "--in", "7d"]):
+        for argv in (
+            ["run", "nope"],
+            ["record", "nope", "--result", "recalled"],
+            ["schedule", "nope", "--in", "7d"],
+            ["postpone", "nope", "--in", "3d"],
+        ):
             with self.subTest(argv=argv):
                 with self.assertRaises(SystemExit):
                     review.main(argv)
@@ -150,6 +179,16 @@ class ReviewQueueTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("2026-08_pilot", out)
         self.assertIn("study.py revisit", out)
+
+    def test_a_mastery_review_moved_forward_is_due(self) -> None:
+        mastery = review.STUDIES / "2026-08_pilot" / "learning"
+        mastery.mkdir(parents=True)
+        text = "## Reviews\n\n- Next due: 2027-06-30\n\n- Result: missed\n- Next due: 2026-09-01\n"
+        (mastery / "mastery.md").write_text(text, encoding="utf-8")
+        _, out = quiet(review.main, ["due", "--on", "2026-09-02"])
+        self.assertIn("2026-08_pilot", out)
+        self.assertEqual(review.last_review_date(text + "- Next due: 2026-13-40\n"), "2026-09-01")
+        self.assertEqual(review.last_review_date("- Next due: [YYYY-MM-DD]\n"), "")
 
 
 if __name__ == "__main__":

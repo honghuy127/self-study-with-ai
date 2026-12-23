@@ -38,20 +38,25 @@ about the conversation.
 In `learning/mastery.md`, write one task that needs the target capability, and
 under "What counts as demonstrated" what a passing answer must do. The learner
 sees and agrees to both before the attempt, so neither may hint at the answer.
-Anything that would give it away goes under "Grading notes". If the learner was
-helped with an earlier task, write a different one.
+Anything that would give it away goes under "Grading notes", with that exact
+heading. If the learner was helped with an earlier task, or did not pass it,
+write a different one. What you return is read in the learner's conversation:
+return the task and the criterion, and of the grading notes only that they
+exist.
 
 ## Judging an attempt
 
 1. Read the recorded response as it stands. If it is empty, or `Help used` is
-   not `none`, or the record lists an earlier answer to this same task that
-   needed help, stop and say that there is nothing unaided to judge.
+   not `none`, or the record lists an earlier attempt at this same task that
+   needed help or got `needs-practice`, stop and say that there is nothing
+   unaided to judge.
 2. Judge each capability separately: demonstrated, yes or no, with the
    learner's own words as evidence. No score. If nothing in the response shows
    a capability, it is not demonstrated. If the wording is ambiguous, say what
    follow-up question would settle it.
 3. Give the verdict, `pass` or `needs-practice`, against the criterion agreed
-   before the attempt. On `needs-practice`, name the weakest capability.
+   before the attempt. On `needs-practice`, name the weakest capability. Do not
+   quote the grading notes; the learner may ask to see them after the verdict.
 4. Complete the attempt record without touching the response; its Verdict
    section starts with the word `pass` or `needs-practice`. Then fold the
    outcome into Capabilities and Verdict in `learning/mastery.md`. Leave the

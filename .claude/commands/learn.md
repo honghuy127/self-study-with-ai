@@ -37,6 +37,6 @@ follow it yourself; a dispatched subagent cannot talk with the learner.
    learner changes activity. Working states can follow each other in any
    order. The gates matter only for a mastery claim, see `/assess`.
 5. **Leave it easy to resume.** When they stop, add a journal entry with where
-   to pick up. If they are finished without a mastery check, `closed` is a
+   to pick up, unless they asked for fewer records. If they are finished without a mastery check, `closed` is a
    complete ending. Offer to turn what they want to remember into a knowledge
    unit with a review date.

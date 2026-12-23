@@ -9,9 +9,9 @@ Retrieval is the part of studying that survives the study.
 
 1. Run `python3 tools/review.py due`, passing through any `--on` argument.
 2. If nothing is due, say so and stop. Otherwise let the learner choose how
-   many to do and in which order. To put one off, reschedule it
-   (`python3 tools/review.py schedule <id> --in 3d`); a skipped day is not a
-   missed item.
+   many to do and in which order. To put one off, use `python3
+   tools/review.py postpone <id> --in 3d`, which keeps its interval; a skipped
+   day is not a missed item.
 3. For each unit they take on:
    a. Run `python3 tools/review.py run <id>`. It prints the question and
       withholds every answering section. Show exactly that to the learner.
@@ -27,8 +27,8 @@ Retrieval is the part of studying that survives the study.
       immediately, while the gap is still open, and say what the learner
       actually got wrong rather than reassuring them.
 4. For each due interactive mastery review, run
-   `python3 tools/study.py revisit <study-id>`. It prints the original task;
-   show it, let them answer without help, then append the result and the next
+   `python3 tools/study.py revisit <study-id>`, with `--early` if they want it
+   before its date or you passed `--on`. It prints the original task; show it, let them answer without help, then append the result and the next
    date to the Reviews section of `learning/mastery.md`. Never rewrite the
    original mastery record.
 5. Finish with `python3 tools/knowledge.py index` so the index reflects the

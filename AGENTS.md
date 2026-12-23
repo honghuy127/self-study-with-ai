@@ -253,20 +253,24 @@ follow those files directly.
   which prints the problem and withholds hints, solution, and earlier
   attempts. Leave the item file closed until the learner has tried or asks.
 - **Assess on request.** The learner agrees to the task and to what counts as
-  demonstrated, `python3 tools/study.py assess <study-id>` opens an attempt
-  record, and the main session records the answer verbatim. The `assessor`
+  demonstrated (`python3 tools/study.py assess <study-id> --show` prints both
+  without the answer key), `assess <study-id>` opens an attempt record, and the
+  main session records the answer verbatim. The `assessor`
   then judges the record alone; do not brief it on how the tutoring went. An
-  attempt that needed help is practice.
+  attempt that needed help is practice, and after help or a `needs-practice`
+  the next attempt needs a different task.
 - **Mastery rests on one attempt.** The `mastery` gate opens only when the
-  latest answered attempt used no help, has a `pass` from the assessor, and was
-  judged against the task and criterion the learner agreed to. A new target or
-  a new attempt withdraws an earlier approval.
+  latest attempt is answered, used no help, has a `pass` from the assessor, and
+  was judged against the task and criterion the learner last agreed to. A new
+  target or a new attempt withdraws an earlier approval, and `retained` checks
+  the approved attempt once more.
 - **Finish in either of two ways.** `retained` needs an approved mastery
   verdict. `closed` needs nothing and claims nothing, and the study can be
   picked up again later. Either way, offer a learning note and a knowledge
   unit; leave the unit's `mastery` fields empty unless there was a verdict.
 - **Revisit** via `python3 tools/study.py revisit <study-id>` or
-  `python3 tools/review.py due`: delayed retrieval updates the review log but
+  `python3 tools/review.py due`, or earlier with `revisit --early`: delayed
+  retrieval updates the review log but
   never rewrites the mastery record.
 
 Do not infer mastery from a report, a conversation, or a finished note.
