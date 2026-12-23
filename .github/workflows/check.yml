@@ -8,7 +8,7 @@ jobs:
   check:
     # One backstop leg, not a matrix. The offline gate (check_all.py
     # --skip-finished + ruff) runs before every commit via
-    # tools/hooks/pre-commit, with finished studies (done, retained) exempt;
+    # tools/hooks/pre-commit, with finished studies (done, retained, closed) exempt;
     # CI runs the full gate so it still catches a hand-flipped manifest.
     # Old-CPython and Windows/macOS coverage now comes from developers
     # running the same gate on their own machines. The 105s deterministic

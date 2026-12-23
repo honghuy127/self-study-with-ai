@@ -91,7 +91,8 @@ verified source registry. Nothing you gather may be fabricated.
 
 - `sources/registry.yaml` lists every source with verified metadata; `pdf`
   fields hold remote URLs and every paper has a pdftotext snapshot under
-  `sources/docs/`.
+  `sources/docs/`. With `assurance: quick`, metadata alone is enough unless the
+  question needs the text.
 - Every local codebase referenced by the registry is pinned in
   `sources/repos.yaml` via `tools/pin_repos.py`, and no registry entry points
   at an unpinned checkout.
@@ -100,7 +101,8 @@ verified source registry. Nothing you gather may be fabricated.
   transition to the coordinator, who runs `python3 tools/study.py
   status-set`, and end with a gate report using the skill vocabulary
   (`PASS`/`CONDITIONAL`/`FAIL`/`BLOCKED`/`NOT_ASSESSED` plus the next
-  decisive action).
+  decisive action). In an interactive study, propose no transition and no gate:
+  report what you found, and the main session takes it back to the learner.
 
 You may write only inside `sources/`, `.research/evidence.jsonl`, and
 `.research/claims.jsonl`. Never

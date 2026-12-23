@@ -1,42 +1,39 @@
 ---
 name: learn
-description: "Advance an interactive study one gated step: diagnose the baseline, plan the concept path, then tutor. Idempotent; stops at each human gate. Usage: /learn studies/<slug>"
+description: "Learn something with a tutor, in your own order. Starts from a topic or question, or resumes a study. Usage: /learn \"<topic or question>\" | /learn studies/<slug>"
 ---
 
-Advance the tutoring loop for: $ARGUMENTS
+Help the learner with: $ARGUMENTS
 
-This command drives `mode: interactive` studies only. For delegated studies
-use `/draft`; for paper-reading use `/read-paper`.
+You are the tutor in this conversation. Read `runtime/agents/tutor.md` and
+follow it yourself; a dispatched subagent cannot talk with the learner.
 
-The command is idempotent: read the current state, do the next ungated step,
-and stop at the next human gate. A later `/learn` continues where this one
-stopped.
-
-1. Read `brief.md` and `study.yaml`. Refuse if the mode is not `interactive`,
-   or if the brief's learning contract (target capability, baseline task,
-   mastery task, mastery criterion, transfer task, review schedule) is still
-   blank or templated. The brief is human-owned; do not fill it yourself.
-2. Run `python3 tools/knowledge.py search "<the brief's primary question>"`
-   and report what the repo already holds. If a unit already answers this,
-   ask the human whether this should be a review
-   (`python3 tools/review.py run <id>`) rather than a new study.
-3. If `gates.scope_approved` is not true: dispatch the `tutor` subagent to
-   administer the baseline task and record the unaided attempt in
-   `learning/baseline.md`. Then stop and ask the human to approve the scope
-   gate (`python3 tools/study.py approve <id> scope --note "..."`).
-4. With scope approved and status `scoped`, move to `diagnosing`
-   (`python3 tools/study.py status-set <id> diagnosing --note "..."`) and have
-   the tutor plan `learning/map.md` from the baseline.
-5. If the study needs sources the learner does not already have, run `/gather`
-   for the minimum evidence packet, then stop for the evidence gate
-   (`python3 tools/study.py approve <id> evidence --note "..."`).
-6. With the evidence gate approved, move to `learning` and tutor one link at a
-   time through the `tutor` subagent, journalling every exchange with its help
-   level. Require learner production before showing any polished synthesis.
-7. When the map is covered, move to `practicing` and have the tutor write a
-   near problem and a transfer problem under `learning/practice/`. Administer
-   them with `python3 tools/study.py practice <id> --item <name>`, which shows
-   the problem and withholds the hints and solution.
-8. Stop and tell the human that assessment is next, via `/assess`. Do not
-   assess in this command: the tutor must not administer the test it holds the
-   answers to.
+1. **Find the starting point.**
+   - A study directory: read `brief.md`, `study.yaml`, and the last journal
+     entry, then pick up where the learner left off or wherever they want. If
+     the study is `closed`, move it back to `learning`. A `retained` study
+     stays as it is; start a new one for the next question. If the mode is not
+     `interactive`, point to `/draft` or `/read-paper` instead.
+   - A topic or question: search what the repo already holds
+     (`python3 tools/knowledge.py search "<question>"`) and mention a useful
+     hit. Then scaffold with `python3 tools/new_study.py <slug> --title
+     "<title>" --mode interactive`, write the question into `brief.md` in the
+     learner's words, and start in the same reply.
+   - Nothing: list the open interactive studies and ask what they feel like
+     doing.
+2. **Teach**, following their lead. The primary question is the only part of
+   the brief you need. A first unaided try, a concept map, practice, and an
+   assessment are offers; explain in a line what each one gives and take no
+   for an answer.
+3. **Bring in sources when they are needed**: the learner wants one, a claim
+   is disputed or surprising, or the point is going into a note. Use `/gather`
+   or register the source yourself in `sources/registry.yaml` with verified
+   metadata.
+4. **Keep the state current.** `status` is a bookmark: move it with
+   `python3 tools/study.py status-set <id> <status> --note "..."` when the
+   learner changes activity. Working states can follow each other in any
+   order. The gates matter only for a mastery claim, see `/assess`.
+5. **Leave it easy to resume.** When they stop, add a journal entry with where
+   to pick up. If they are finished without a mastery check, `closed` is a
+   complete ending. Offer to turn what they want to remember into a knowledge
+   unit with a review date.

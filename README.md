@@ -7,14 +7,14 @@ you end up knowing something and can show where every claim came from.
 
 Three study modes sit on one evidence kernel. In **delegated mode** you pose a
 question and specialist agents gather sources, write anchored notes, and draft
-a technical report. In **interactive mode** the agent tutors you through
-diagnosis and practice, and a separate agent that never saw the tutoring
-administers an unaided assessment, because a report someone else wrote is not
-the same as understanding. In **paper-reading mode** agents analyze one exact
-paper and turn the approved analysis into a presentation. Around all three sit
-the two things that make the effort compound: a queryable knowledge base that
-studies distill into, and a retrieval schedule that brings it back before you
-forget it.
+a technical report. In **interactive mode** you learn with a tutor and lead the
+way: you pick the question, the order, and the depth, and stop when you have
+what you came for. If you want to know whether you can do it alone, a separate
+agent that never saw the tutoring judges an unaided attempt. In
+**paper-reading mode** agents analyze one exact paper and turn the approved
+analysis into a presentation. Around all three sit the two things that make
+the effort compound: a queryable knowledge base that studies distill into, and
+a retrieval schedule that brings it back before you forget it.
 
 The goal is not to automate research but to make AI-assisted study auditable
 and cumulative. A chat transcript rots: months later you cannot tell which
@@ -31,14 +31,16 @@ Everything is plain files, so oversight equals reading git diffs.
 
 ```text
 small question ──▶ /ask ──────────────────────▶ inbox note ──┐
+want to learn  ──▶ /learn ──▶ conversation, practice ────────┤
                                                              ├──▶ knowledge unit ──▶ /review-due
 real question  ──▶ /new-study ──▶ study ──▶ report ──────────┘
                                   (human gates)
 ```
 
-A small question costs one command and produces one anchored note. A real
-question becomes a study with human gates. Both end in the same place: a
-knowledge unit that gets asked back to you on a schedule.
+A small question costs one command and produces one anchored note. Learning
+something starts a conversation. A question you hand over becomes a study with
+human gates. All three can end in the same place: a knowledge unit that gets
+asked back to you on a schedule.
 
 ## Getting started
 
@@ -65,19 +67,19 @@ python3 tools/check_all.py     # should pass on a fresh clone
 Every command in this repo is written `python3`. On Windows use `python` or
 `py -3`; nothing else differs, and there are no shell scripts.
 
-### Three entry points, by size of question
+### Four entry points
 
 ```bash
 # Small: one question, verified sources, no study directory
 python3 tools/inbox.py new "Why does RoPE need a base?"     # or /ask "..."
 
-# Medium to large: a gated study
+# Learn it yourself: no form to fill in, type this in the agent
+#   /learn "Why does attention divide by sqrt(d_k)?"
+
+# Hand it over: a gated study
 python3 tools/new_study.py transformer-length-extrapolation \
   --title "How do transformers extrapolate to longer sequences?" \
   --mode delegated --intent survey
-
-python3 tools/new_study.py attention-scaling \
-  --title "Derive the sqrt(d_k) attention scale" --mode interactive
 
 python3 tools/new_study.py attention-is-all-you-need-reading \
   --title "Attention Is All You Need: paper reading" --mode paper-reading
@@ -86,9 +88,11 @@ python3 tools/new_study.py attention-is-all-you-need-reading \
 python3 tools/review.py due
 ```
 
-Scaffolding creates `studies/YYYY-MM_<slug>/`. Fill in `brief.md` (purpose,
-questions, scope, budgets, stop rules, and the mode-specific contract). The
-brief is human-owned: agents refuse to act on a blank template.
+Each study lives in `studies/YYYY-MM_<slug>/`. For delegated and paper-reading
+studies, fill in `brief.md` (purpose, questions, scope, budgets, stop rules,
+and the mode-specific contract); agents refuse to act on a blank template. An
+interactive study needs only your question, and the tutor can write it down
+for you.
 
 If you would rather read a finished study than start one, both example studies
 in [`examples/`](examples/) are complete and tracked.
@@ -99,7 +103,7 @@ Every study declares a mode at scaffold time; there is no default.
 
 <!-- BEGIN GENERATED: pipelines -->
 ```text
-interactive:   scoped --> diagnosing --> learning --> practicing --> assessing --> retained
+interactive:   scoped <-> diagnosing <-> learning <-> practicing <-> assessing, in any order; assessing --> retained; closed at any time
 delegated:     proposed --> gathering --> summarizing --> experimenting --> drafting --> review --> done
 paper-reading: proposed --> gathering --> analyzing --> presenting --> review --> done
 ```
@@ -108,15 +112,29 @@ paper-reading: proposed --> gathering --> analyzing --> presenting --> review --
 <!-- BEGIN GENERATED: modes -->
 | Mode | What it does | Gates, in order |
 |---|---|---|
-| `interactive` | the agent tutors you to an unaided mastery demonstration | `scope_approved`, `evidence_approved`, `experiments_approved`, `mastery_approved` |
+| `interactive` | you learn with a tutor, in your own order; an unaided mastery check is available when you want one | `scope_approved`, `evidence_approved`, `experiments_approved`, `mastery_approved` |
 | `delegated` | agents investigate and return a traceable report | `sources_approved`, `notes_approved`, `experiments_approved`, `draft_approved`, `review_signed_off` |
 | `paper-reading` | agents analyze one approved paper into a comprehensive deck | `paper_approved`, `analysis_approved`, `deck_approved`, `review_signed_off` |
 <!-- END GENERATED: modes -->
 
-Each arrow is a human gate: the agent stops, you read what it produced, and
-you approve (`python3 tools/study.py approve <study-id> <gate> --note "..."`)
-before the next stage runs. In interactive mode the primary artifact is your
-own recorded performance, not a report.
+In delegated and paper-reading modes, each arrow is a human gate: the agent
+stops, you read what it produced, and you approve (`python3 tools/study.py
+approve <study-id> <gate> --note "..."`) before the next stage runs.
+
+### Learning in your own order
+
+Interactive mode has no fixed route. Ask for an explanation, a worked example,
+a hint, or the answer; skip what you know; follow a side question; change the
+goal; bring your own problem. The tutor suggests next steps and says plainly
+when something is wrong. A first unaided try, a concept map, practice, and a
+mastery check are there when you want them.
+
+Gates apply only to a claim of mastery (`retained`): you agree on the task
+before the attempt, the assessor judges what you wrote, and you decide whether
+to accept the verdict. The approval needs an answered attempt without help and
+with a `pass`; changing the target or trying again reopens it. Saying yes in
+the conversation is enough; the agent records it with your words. If you have what you came for, stop: `closed` is a
+complete ending that claims nothing, and you can pick the study up again.
 
 Four dimensions are independent of the mode:
 
@@ -148,9 +166,10 @@ checks once a study reaches `review`:
 Methodologies that do not run experiments skip the experiment stage entirely;
 their `experiments_approved` gate is `n_a` rather than a checkbox nobody can
 honestly flip. Assurance sets how much verification the study pays for:
-`quick` needs registry entries with canonical metadata, `grounded` adds local
-snapshots and anchored notes, and `audited` adds a claims dossier plus
-independent review.
+`quick` (the default for interactive studies) needs registry entries with
+canonical metadata, `grounded` (the default elsewhere) adds local snapshots
+and anchored notes, and `audited` adds a claims dossier plus independent
+review.
 
 ## Who does what
 
@@ -163,15 +182,17 @@ Eight specialist roles, each confined to its own write zone:
 | paper analyst | analyzing | Paper-reading only: one target paper into a claim-evidence map and teaching blueprint. No web access | `notes/_paper-analysis.md` |
 | experimenter | experimenting | Experimental methodologies only: pinned dependencies, isolated runs, per-run manifests; smoke tests never count as evidence | `experiments/`, `.research/claims.jsonl` |
 | writer | drafting / presenting | Turns approved notes or the approved analysis into a report or deck. No web access | `report/`, `slides/` |
-| reviewer | review | Adversarial pass: claim traceability, citation honesty, numbers, style | `reviews/` |
-| tutor | diagnosing / learning / practicing | Interactive: baseline, concept path, journalled tutoring, practice items | `learning/` minus the mastery record, `outputs/` |
-| assessor | assessing | Interactive: administers the unaided mastery task in its own context, without the tutoring history | `learning/mastery.md`, `learning/attempts/` |
+| reviewer | review | Adversarial pass: claim traceability, citation honesty, numbers, style. Stands in when Claude or Codex cannot run | `reviews/` |
+| tutor | any interactive state but assessing | Interactive: the guide your main session follows while teaching; as a subagent, drafts maps and practice items | `learning/` minus the mastery record, `outputs/` |
+| assessor | assessing | Interactive: judges your recorded unaided attempt in its own context, without the tutoring history | `learning/mastery.md`, `learning/attempts/` |
 
-Those boundaries are enforced, not merely described. The writer cannot browse,
-so nothing from memory can leak into a deliverable. The tutor cannot write the
-mastery record and the assessor cannot read the journal or the practice
-solutions, so the assessment measures the learner rather than the
-conversation. `tests/test_agents.py` fails if either boundary is widened.
+The writer has no web access, so a deliverable rests on what is in the study.
+The assessor starts without the tutoring conversation, is told to leave the
+journal and the practice solutions closed, and can write only the assessment
+records, so its verdict is about your answer. `tests/test_agents.py` fails if
+the tutor's or the assessor's write zone or web access is widened; how far a
+harness enforces them is under [Runtimes](#runtimes). While teaching, the main session is not
+confined to a zone and follows the tutor guide by instruction.
 
 ## What a study looks like
 
@@ -184,13 +205,13 @@ studies/<YYYY-MM_slug>/
 ├── sources/repos.yaml         # pinned local codebase checkouts (codebase studies)
 ├── sources/docs/              # pdftotext and page snapshots; PDF binaries are never committed
 ├── notes/                     # source notes plus synthesis or paper analysis
-├── learning/                  # interactive: baseline, map, journal, practice, mastery, attempts
-├── outputs/                   # interactive: distilled learning note
+├── learning/                  # interactive: journal, plus baseline, map, practice, mastery, attempts as wanted
+├── outputs/                   # interactive: your learning note
 ├── experiments/               # runnable code with pinned deps (experimental methodology only)
 ├── report/main.tex + refs.bib # technical report, built with tools/build.py
 ├── slides/deck-plan.md        # talk contract, storyboard, evidence map, visual QA record
 ├── slides/main.tex + refs.bib # beamer deck and deliverable-local generated bibliography
-├── reviews/                   # per-round review notes
+├── reviews/                   # one report per reviewer and round: r1-claude.md, r1-codex.md
 └── .research/                 # epistemic dossier (claims, evidence, run ledger), audited assurance
 ```
 
@@ -272,15 +293,15 @@ Agent-driven, as slash commands in either harness:
 
 | Command | What it does |
 |---|---|
-| `/ask "<question>"` | One question, three to five verified sources, into `shared/inbox/`. No study directory |
+| `/ask "<question>"` | One question, up to five verified sources, into `shared/inbox/`. No study directory |
 | `/new-study <topic>` | Scaffolds a study; `--mode` required |
 | `/gather <study-dir>` | The researcher collects sources, verifies metadata, and snapshots papers and pages |
 | `/draft <study-dir>` | Delegated: summarizes unnoted sources, runs experiments where the methodology calls for them, then drafts `report/main.tex`. Stops at each gate |
 | `/read-paper <study-dir>` | Paper-reading: verifies one target, produces the anchored analysis, then builds and visually verifies the deck |
-| `/learn <study-dir>` | Interactive: baseline, concept path, tutoring, practice. Stops before assessment |
-| `/practice <study-dir> [item]` | Administers one practice item with hints and solution withheld |
-| `/assess <study-dir>` | Dispatches the independent assessor for the unaided mastery task |
-| `/review <study-dir>` | The reviewer audits claims, citations, and traceability |
+| `/learn "<topic>"` or `/learn <study-dir>` | Interactive: start learning, or pick up where you left off, in any order |
+| `/practice <study-dir> [item]` | Try an item or your own problem; hints and solution stay hidden until you ask |
+| `/assess <study-dir>` | Unaided mastery check, at any time; an independent assessor judges your recorded answer |
+| `/review <study-dir> [file]` | Claude and Codex each review a draft, or your own work, separately; you get one compared list |
 | `/review-due` | Today's retrieval practice across every knowledge unit and mastery record |
 
 Human-driven, via the CLIs:
@@ -291,7 +312,7 @@ Human-driven, via the CLIs:
 | `python3 tools/study.py status-set <id> <status> --note "..."` | Moves along the transition graph; refuses invalid jumps and ungated entries |
 | `python3 tools/study.py approve <id> <gate> --note "..."` | Records a human gate decision in `events.jsonl`; `--verdict`, `--evidence`, `--reopen` |
 | `python3 tools/study.py practice <id> --item <name>` | Prints the problem, withholds hints and solution, logs the attempt |
-| `python3 tools/study.py assess <id>` | Opens a timestamped attempt record; refuses if the baseline is still templated |
+| `python3 tools/study.py assess <id>` | Opens a new attempt record and prints the task and the criterion; refuses until you have agreed to both |
 | `python3 tools/study.py revisit <id>` | Lists due delayed-review items for an interactive study |
 | `python3 tools/study.py reopen <id>` | Read-only report of what a finished study needs to reopen |
 | `python3 tools/knowledge.py search "<question>"` | What the repo already knows. Run this before gathering |
@@ -299,6 +320,22 @@ Human-driven, via the CLIs:
 | `python3 tools/review.py due\|run\|record\|schedule\|log` | The retrieval loop |
 | `python3 tools/inbox.py new\|list\|promote\|distill` | The cheap path, and its two graduations |
 | `python3 tools/inbox.py queue add\|list\|start` | Reading queue, straight into a paper-reading study |
+| `python3 tools/cross_review.py <id> [file] --focus "..."` | One read-only review from Claude and one from Codex; `--dry-run` shows the prompt first |
+
+## Reviews by Claude and Codex
+
+Ask for a review of anything: a report draft, a derivation, a practice answer,
+a learning note. `tools/cross_review.py` gives the same files to the `claude`
+and `codex` CLIs, which work separately, and saves both reports in the study's
+`reviews/`. Both start without your settings, plugins, MCP servers, or web
+access, and can read this repository but not change it. The agent then checks the findings
+against your files and tells you which ones hold and who found them. You
+decide what to change.
+
+This needs both CLIs installed and signed in, and it uses your quota on each.
+If one is missing, you get the other report and a clear note that there was
+only one. The files you name, and others in this repository that a reviewer
+opens to check them, are sent to both Anthropic and OpenAI.
 
 ## Build a report or deck
 
@@ -343,9 +380,9 @@ every commit:
 git config core.hooksPath tools/hooks    # once per clone
 ```
 
-Finished studies (`status: done` or `retained`) are exempt from the offline
-gate: the human signed them off and they change only through a human reopen,
-which moves them back to an open status. Without the exemption, per-commit
+Finished studies (`status: done`, `retained`, or `closed`) are exempt from the
+offline gate: they change only through a human reopen, which moves them back
+to an open status. Without the exemption, per-commit
 cost would grow with every archived study (one lint subprocess per study, one
 audit per dossier). The full gate without the flag stays the pre-review gate;
 run it when finishing or reopening a study.
@@ -447,6 +484,7 @@ tools/
 ├── knowledge.py               # knowledge base: new, index, search, link, show, supersede
 ├── review.py                  # retrieval: due, run, record, schedule, log
 ├── inbox.py                   # cheap path and reading queue
+├── cross_review.py            # one review from Claude and one from Codex, read-only and separate
 ├── build.py                   # latexmk/tectonic wrapper for report/ and slides/
 ├── gen_bib.py                 # generate refs.bib from registry bibtex blocks
 ├── lint_report.py             # prose, citation, and intent-contract linter

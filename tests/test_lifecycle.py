@@ -46,11 +46,10 @@ WALKS = {
         "source-only",
         ["learning-note"],
         [
-            ("diagnosing", ["scope"]),
-            ("learning", ["evidence"]),
+            ("learning", []),
             ("practicing", []),
-            ("assessing", []),
-            ("retained", ["mastery"]),
+            ("assessing", ["scope"]),
+            ("retained", ["evidence", "mastery"]),
         ],
     ),
     "paper-reading": (
@@ -81,6 +80,21 @@ def quiet(fn, *args, **kwargs):
     with contextlib.redirect_stdout(out):
         result = fn(*args, **kwargs)
     return result, out.getvalue()
+
+
+def pass_assessment(directory: Path) -> None:
+    """Agree on a task, answer it without help, and get a pass from the assessor."""
+    (directory / "learning" / "mastery.md").write_text(
+        "# Mastery record\n\n## Mastery task\n\nDerive it.\n\n## What counts as demonstrated\n\nEvery step.\n",
+        encoding="utf-8",
+    )
+    quiet(study.cmd_approve, directory, "scope", "learner: yes, that task")
+    quiet(study.cmd_assess, directory)
+    record = study.attempts_of(directory)[-1]
+    text = record.read_text(encoding="utf-8")
+    text = text.replace("[fill in after the answer: none, or what help was given]", "none")
+    text = text.replace(study.RESPONSE_PLACEHOLDER, "The learner's derivation.")
+    record.write_text(text.replace("[pass | needs-practice] [rationale", "pass [rationale"), encoding="utf-8")
 
 
 class LifecycleWalkTests(unittest.TestCase):
@@ -118,6 +132,8 @@ class LifecycleWalkTests(unittest.TestCase):
                 # The gate is not approved yet, so the move must be refused.
                 with self.assertRaises(SystemExit, msg=f"{mode}: {target} was allowed without {gates}"):
                     quiet(study.cmd_status_set, directory, target, "premature")
+                if "mastery" in gates:
+                    pass_assessment(directory)
                 for gate in gates:
                     code, _ = quiet(study.cmd_approve, directory, gate, f"approving {gate}")
                     self.assertEqual(code, 0)
@@ -176,6 +192,50 @@ class LifecycleWalkTests(unittest.TestCase):
         self.assertEqual(code, 0)
         code, _ = quiet(study.cmd_status_set, directory, "drafting", "revise the draft")
         self.assertEqual(code, 0)
+
+    def test_learner_moves_between_working_states_in_any_order(self) -> None:
+        directory = self.scaffold("any-order", "interactive", "source-only", ["learning-note"])
+        quiet(study.cmd_approve, directory, "scope", "target agreed")
+        for source in contracts.INTERACTIVE_WORKING:
+            for target in (*contracts.INTERACTIVE_WORKING, "closed"):
+                if target == source:
+                    continue
+                with self.subTest(edge=f"{source}->{target}"):
+                    if self.status_of(directory) != source:
+                        quiet(study.cmd_status_set, directory, source, "set up")
+                    quiet(study.cmd_status_set, directory, target, "learner's choice")
+                    self.assertEqual(self.status_of(directory), target)
+
+    def test_learner_can_stop_without_any_gate_and_come_back(self) -> None:
+        directory = self.scaffold("stop-early", "interactive", "source-only", ["learning-note"])
+        quiet(study.cmd_status_set, directory, "learning", "started")
+        quiet(study.cmd_status_set, directory, "closed", "got what I came for")
+        self.assertEqual(check_all.validate_manifest(directory / "study.yaml"), [])
+        self.assertTrue(check_all.study_is_finished(directory))
+        with self.assertRaises(SystemExit):
+            quiet(study.cmd_status_set, directory, "retained", "closed is not a mastery claim")
+        quiet(study.cmd_status_set, directory, "learning", "picking it up again")
+        self.assertFalse(check_all.study_is_finished(directory))
+
+    def test_mastery_is_only_reachable_through_an_assessment(self) -> None:
+        directory = self.scaffold("no-shortcut", "interactive", "source-only", ["learning-note"])
+        for gate in ("scope", "evidence"):
+            quiet(study.cmd_approve, directory, gate, "approved")
+        # Visiting `assessing` is not an assessment: nothing was answered.
+        quiet(study.cmd_status_set, directory, "assessing", "straight there")
+        with self.assertRaises(SystemExit):
+            quiet(study.cmd_approve, directory, "mastery", "no attempt")
+        with self.assertRaises(SystemExit):
+            quiet(study.cmd_status_set, directory, "retained", "no attempt")
+
+        pass_assessment(directory)
+        for gate in ("evidence", "mastery"):
+            quiet(study.cmd_approve, directory, gate, "approved")
+        for source in ("scoped", "diagnosing", "learning", "practicing"):
+            with self.subTest(source=source):
+                quiet(study.cmd_status_set, directory, source, "set up")
+                with self.assertRaises(SystemExit):
+                    quiet(study.cmd_status_set, directory, "retained", "skip the assessment")
 
     def test_retained_is_terminal(self) -> None:
         methodology, deliverables, steps = WALKS["interactive"]

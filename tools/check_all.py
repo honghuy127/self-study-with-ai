@@ -35,7 +35,7 @@ into PASS. Exits non-zero on any FAIL, after printing a summary of every
 group. Usage: python3 tools/check_all.py [--skip-finished]
 
 --skip-finished is the offline (pre-commit) mode: studies at a finished
-status (done, retained) are exempt because they were signed off by the human
+status (done, retained, closed) are exempt because the human finished them
 and change only through a human reopen, and because the per-study lint and
 audit subprocesses are what makes re-checking the archive expensive as the
 study count grows. The full run without the flag stays the pre-review gate,
@@ -70,6 +70,8 @@ VENDORED_SCRIPTS = (
     "research_state.py",
     "capture_run.py",
     "audit_research.py",
+    "check_markdown.py",
+    "research_integrity.py",
 )
 
 MODES = set(contracts.MODES)
@@ -115,10 +117,11 @@ def list_studies() -> list[Path]:
     return sorted(found, key=lambda p: (p.parent.name, p.name))
 
 
-# Finished statuses: done (delegated, paper-reading) and retained
-# (interactive). A finished study was signed off by the human and changes
-# only through a human reopen, which moves it back to an open status.
-FINISHED_STATUSES = {"done", "retained"}
+# Finished statuses: done (delegated, paper-reading), retained (interactive,
+# mastery approved) and closed (interactive, stopped by the learner). A
+# finished study changes only through a human reopen, which moves it back to
+# an open status.
+FINISHED_STATUSES = {"done", "retained", "closed"}
 
 
 def study_is_finished(study: Path) -> bool:
@@ -234,8 +237,10 @@ def validate_manifest(manifest: Path) -> list[str]:
         for name in ("paper_approved", "analysis_approved", "deck_approved", "review_signed_off"):
             if gates.get(name) is not True:
                 errors.append(f"status done requires gate {name}: true")
-    if mode == "interactive" and status == "retained" and gates.get("mastery_approved") is not True:
-        errors.append("status retained requires gate mastery_approved: true")
+    if mode == "interactive" and status == "retained":
+        for name in ("scope_approved", "evidence_approved", "mastery_approved"):
+            if gates.get(name) is not True:
+                errors.append(f"status retained requires gate {name}: true")
     if status in ("done", "retained"):
         verdict = str(data.get("last_gate_verdict") or "").strip()
         if not verdict:
@@ -869,7 +874,7 @@ def main() -> int:
     parser.add_argument(
         "--skip-finished",
         action="store_true",
-        help="exempt finished studies (status done or retained); the pre-commit hook passes this",
+        help="exempt finished studies (status done, retained or closed); the pre-commit hook passes this",
     )
     args = parser.parse_args()
     if args.skip_finished:

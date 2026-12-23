@@ -1,8 +1,9 @@
 # CLAUDE.md
 
-Read [AGENTS.md](AGENTS.md) first and in full. It is the operating manual for
-this repository and applies to every harness; this file only records what is
-specific to running the workflow under Claude Code.
+Read the rules in [AGENTS.md](AGENTS.md) first, plus the section for the mode
+you are working in. It is the operating manual for this repository and applies
+to every harness; this file only records what is specific to running the
+workflow under Claude Code.
 
 ## What is different here
 
@@ -42,7 +43,9 @@ way with `python` substituted for `python3`.
 
 - Subagents are dispatched with the Task tool by the agent name in
   `.claude/agents/`: `researcher`, `summarizer`, `paper-analyst`,
-  `experimenter`, `writer`, `reviewer`, `tutor`, `assessor`.
+  `experimenter`, `writer`, `reviewer`, `tutor`, `assessor`. Claude Code
+  removes `AskUserQuestion` from subagents, so tutoring and collecting an
+  assessment answer happen in the main session.
 - Slash commands mirror the OpenCode ones: `/new-study`, `/gather`, `/draft`,
   `/read-paper`, `/review`, `/learn`, `/practice`, `/assess`, `/ask`,
   `/review-due`.
@@ -51,5 +54,6 @@ way with `python` substituted for `python3`.
   a symlink to the sibling checkout `../cs-ai-research-skills` (a separate
   clone of `honghuy127/cs-ai-research-skills`, not part of this repo). That
   path is shared by both harnesses; update it by pulling that checkout.
-- Never flip a gate, edit a status, or hand-write `events.jsonl`. Gate
-  decisions are the human's, recorded through `python3 tools/study.py`.
+- Never edit a gate, a status, or `events.jsonl` by hand. Gate decisions are
+  the human's, recorded through `python3 tools/study.py`; AGENTS.md rule 3
+  says when you may run it for them.

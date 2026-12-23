@@ -1,23 +1,47 @@
 ---
 name: review
-description: 'Run the reviewer agent on a study draft and record findings. Usage:
-  /review studies/<slug>'
+description: "Get independent reviews from Claude and Codex on a study draft or on your own work. Usage: /review studies/<slug> [file ...] [what you want to know]"
 ---
 
-Run the review stage for: $ARGUMENTS
+Review: $ARGUMENTS
 
-1. Read `brief.md` and `study.yaml`. For delegated mode, refuse unless
-   `gates.draft_approved` is true and move `drafting` to `review`. For
-   paper-reading mode, refuse unless `gates.deck_approved` is true and move
-   `presenting` to `review`. Interactive mode does not use this command.
-2. Load the `conduct-cs-ai-research` skill.
-3. Dispatch the `reviewer` subagent with the study directory.
-4. When it returns, read the review report in `reviews/` and summarize:
-   per-gate verdicts, the numbered findings, and every blocked item.
-5. Remind the user: findings go back to the writer only after the user
-   decides what stands. Sign off the review gate (`python3 tools/study.py
-   approve <study-id> review --note "..."`) only when satisfied, then move
-   the study to done (`python3 tools/study.py status-set <study-id> done
-   --note "..."`; the CLI refuses until the review gate is signed off).
-6. Never edit the draft yourself during review; the writer fixes
-   post-decision.
+Both Claude and Codex review the same files separately. You compare their
+reports; the person who asked decides what changes.
+
+1. **Settle what is reviewed.** A named file: that file. A delegated or
+   paper-reading study with no file: its draft. An interactive study with no
+   file: ask which piece of work, for example a practice answer, a derivation,
+   code, a learning note, or a mastery attempt. Work that exists only in this
+   conversation goes into a file first, in their own words.
+2. **For the review stage of a draft**, refuse unless `gates.draft_approved`
+   (delegated) or `gates.deck_approved` (paper-reading) is true, and move the
+   status to `review`. Run `python3 tools/lint_report.py <study-dir>` and, if
+   there is a dossier, `python3 tools/research.py <study-dir>
+   audit_research.py`. Reviewing a file on request needs no gate and changes
+   no status.
+3. **Check that it may be sent.** The named files, and others in the repository
+   that a reviewer opens to check them, go to both Anthropic and OpenAI. If the
+   brief, a source's terms, or anything the person said limits that, ask first.
+4. **Run both**: `python3 tools/cross_review.py <study-dir> [file ...] --focus
+   "<their question>"`. It can take longer than a foreground command may run,
+   so run it in the background where you can. If one reviewer is missing or fails, say which one
+   and why, and never present one report as two. The `reviewer` subagent can
+   fill the gap as a second context; name it as that.
+5. **Compare the reports** in `reviews/` against the files:
+   - found by both: confirm it in the file, then report it;
+   - found by one: check it yourself, and say whether it holds;
+   - in conflict: say which is right and show why, or leave it open and name
+     what would settle it.
+   Drop findings that do not hold and say that you dropped them.
+   Neither reviewer can browse or see a rendered page. For the review stage of
+   a draft, have the `reviewer` subagent check the citations against their
+   canonical pages, and inspect the rendered slides of a deck yourself. Pass on
+   what a reviewer says it could not check.
+6. **Report** the outcome first, then the findings that stand, most serious
+   first, each with its location, who found it, and the next step. For a
+   learner's own work, point at the step that fails and let them try the fix
+   before you show it, unless they ask for it.
+7. **Leave the decision with them.** Do not edit the reviewed work during the
+   review. For a study draft, the writer applies what they accept; then they
+   sign off (`python3 tools/study.py approve <study-id> review --note "..."`)
+   and the study can move to `done`.

@@ -1,13 +1,13 @@
 # Learning note: <topic>
 
 <!--
-Distilled AFTER mastery, from the learner's final explanation plus the
-evidence packet. Compact, sourced, in the learner's words where possible.
+Yours, written whenever it helps, in your own words where possible. It does not
+need a mastery check; the last line says whether there was one.
 -->
 
 ## The idea, in my own words
 
-[Learner's final explanation]
+[Learner's explanation]
 
 ## The compact derivation or argument
 
@@ -29,4 +29,4 @@ remains empirically unverified]
 ## Links
 
 - Source notes: [notes/...]
-- Mastery record: learning/mastery.md
+- Mastery check: [learning/mastery.md | none]

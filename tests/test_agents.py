@@ -194,6 +194,19 @@ class AssessmentIndependenceTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(path, writes("tutor"))
 
+    def test_tutor_zone_is_exactly_the_teaching_artifacts(self):
+        """A broader glob, such as learning/**, would take in the mastery record."""
+        self.assertEqual(
+            sorted(writes("tutor")),
+            [
+                "studies/**/learning/baseline.md",
+                "studies/**/learning/journal.md",
+                "studies/**/learning/map.md",
+                "studies/**/learning/practice/**",
+                "studies/**/outputs/**",
+            ],
+        )
+
     def test_assessor_cannot_write_teaching_artifacts(self):
         for path in (
             "studies/**/learning/journal.md",

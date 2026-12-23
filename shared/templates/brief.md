@@ -7,7 +7,7 @@ templated brief. Delete bracketed guidance once filled.
 
 ## Mode and dimensions
 
-- Mode: `delegated` <!-- interactive (you learn) | delegated (agents investigate) | paper-reading (one paper to a deck) -->
+- Mode: `delegated` <!-- delegated (agents investigate) | paper-reading (one paper to a deck); interactive studies use brief-interactive.md -->
 - Intent: `survey` <!-- understand | solve | build | compare | decide | refresh | survey -->
 - Assurance: `grounded` <!-- quick | grounded | audited: how much verification this study promises -->
 - Methodology: `source-only` <!-- source-only | static-code | experimental | mixed -->
@@ -49,15 +49,6 @@ approval: scope changes, budget overruns, new systems, external actions]
 
 <!-- Keep only the subsection matching this study's mode; delete the others. -->
 
-### Interactive: learning contract
-
-- Target capability: [what the learner can do unaided at the end, stated as an observable performance]
-- Baseline task: [the unaided attempt that opens the study]
-- Mastery task: [the unaided assessment, administered at help level none]
-- Mastery criterion: [what counts as demonstrated; fixed before assessment]
-- Transfer task: [a changed-conditions problem]
-- Review schedule: [delayed retrieval, e.g. 7 days after mastery]
-
 ### Delegated: research contract
 
 - Report audience: [who reads the deliverable]
@@ -89,14 +80,6 @@ Delegated:
 - [ ] Every material claim traces to an eligible note, evidence record, or run
 - [ ] Independent review findings resolved or explicitly accepted
 - [ ] Glossary and library.bib merged on completion
-
-Interactive:
-
-- [ ] Baseline attempt recorded before any teaching
-- [ ] Mastery task completed unaided at help level none and the criterion met
-- [ ] Transfer task attempted and recorded
-- [ ] Learning note distilled after mastery
-- [ ] Delayed review scheduled or explicitly declined
 
 Paper-reading:
 

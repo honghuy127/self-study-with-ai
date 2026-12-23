@@ -29,7 +29,7 @@ DEPRECATED_FIELDS = ("track", "depth")
 
 # Ordered pipelines, used for docs and for the `status` next-action hints.
 STATES = {
-    "interactive": ("scoped", "diagnosing", "learning", "practicing", "assessing", "retained"),
+    "interactive": ("scoped", "diagnosing", "learning", "practicing", "assessing", "retained", "closed"),
     "delegated": ("proposed", "gathering", "summarizing", "experimenting", "drafting", "review", "done"),
     "paper-reading": ("proposed", "gathering", "analyzing", "presenting", "review", "done"),
 }
@@ -40,9 +40,23 @@ MODE_GATES = {
     "paper-reading": ("paper_approved", "analysis_approved", "deck_approved", "review_signed_off"),
 }
 
+# Interactive working states are bookmarks: the learner moves between them in
+# any order, and may stop at `closed` from any of them and come back later.
+# Only `retained` claims mastery, so only it sits behind an assessment.
+INTERACTIVE_WORKING = ("scoped", "diagnosing", "learning", "practicing", "assessing")
+
+
+def _interactive_graph() -> dict[str, set[str]]:
+    graph = {state: {*INTERACTIVE_WORKING, "closed"} - {state} for state in INTERACTIVE_WORKING}
+    graph["assessing"].add("retained")
+    graph["closed"] = set(INTERACTIVE_WORKING)
+    graph["retained"] = set()
+    return graph
+
+
 # One state engine, three allowed transition graphs. Backward edges exist on
-# purpose: assessment can return to practice, review can return to drafting,
-# and a finished non-interactive study can reopen into review for refresh work.
+# purpose: review can return to drafting, and a finished non-interactive study
+# can reopen into review for refresh work.
 TRANSITIONS = {
     "delegated": {
         "proposed": {"gathering"},
@@ -53,14 +67,7 @@ TRANSITIONS = {
         "review": {"done", "gathering", "summarizing", "experimenting", "drafting"},
         "done": {"review"},
     },
-    "interactive": {
-        "scoped": {"diagnosing"},
-        "diagnosing": {"learning", "scoped"},
-        "learning": {"practicing", "diagnosing"},
-        "practicing": {"assessing", "learning"},
-        "assessing": {"retained", "practicing", "learning"},
-        "retained": set(),
-    },
+    "interactive": _interactive_graph(),
     "paper-reading": {
         "proposed": {"gathering"},
         "gathering": {"analyzing", "proposed"},
@@ -72,7 +79,9 @@ TRANSITIONS = {
 }
 
 # Gates that must be approved before entering a state. The experiments gate
-# only binds when the methodology runs experiments (see study.py).
+# only binds when the methodology runs experiments (see study.py). Interactive
+# gates bind where a claim is made, not where learning happens: the target is
+# fixed before an assessment, and mastery needs evidence and a human decision.
 ENTRY_GATES = {
     "delegated": {
         "drafting": ("sources_approved", "notes_approved"),
@@ -80,9 +89,8 @@ ENTRY_GATES = {
         "done": ("review_signed_off",),
     },
     "interactive": {
-        "diagnosing": ("scope_approved",),
-        "learning": ("evidence_approved",),
-        "retained": ("mastery_approved",),
+        "assessing": ("scope_approved",),
+        "retained": ("evidence_approved", "mastery_approved"),
     },
     "paper-reading": {
         "analyzing": ("paper_approved",),
@@ -117,12 +125,13 @@ NEXT_ACTION = {
         "done": "merge shared/ knowledge, then tools/cleanup_study.py; reopen later via study.py reopen",
     },
     "interactive": {
-        "scoped": "record the unaided baseline in learning/baseline.md, then approve scope",
-        "diagnosing": "plan the concept path in learning/map.md from the baseline",
-        "learning": "tutor one link at a time; journal every exchange in learning/journal.md",
-        "practicing": "administer near and transfer practice (study practice)",
-        "assessing": "administer the mastery task unaided (study assess), then approve mastery",
-        "retained": "distill outputs/learning-note.md and schedule the delayed review (study revisit)",
+        "scoped": "start anywhere with /learn; a first unaided try is optional and shows later what changed",
+        "diagnosing": "finish or skip the first try, then follow the learner's question",
+        "learning": "continue with /learn; practice, an assessment, or stopping are all open",
+        "practicing": "try an item (study practice), bring a problem, or go back to learning",
+        "assessing": "answer the mastery task unaided (study assess), then decide on the verdict",
+        "retained": "write outputs/learning-note.md and schedule the delayed review (study revisit)",
+        "closed": "stopped by the learner with no mastery claim; status-set learning picks it up again",
     },
     "paper-reading": {
         "proposed": "fill the exact target-paper and talk contracts, then /read-paper",
@@ -135,7 +144,7 @@ NEXT_ACTION = {
 }
 
 MODE_PURPOSE = {
-    "interactive": "the agent tutors you to an unaided mastery demonstration",
+    "interactive": "you learn with a tutor, in your own order; an unaided mastery check is available when you want one",
     "delegated": "agents investigate and return a traceable report",
     "paper-reading": "agents analyze one approved paper into a comprehensive deck",
 }
@@ -257,6 +266,8 @@ def required_gates(mode: str, target: str, methodology: str, gates: dict) -> lis
 
 
 def _pipeline(mode: str) -> str:
+    if mode == "interactive":
+        return f"{' <-> '.join(INTERACTIVE_WORKING)}, in any order; assessing --> retained; closed at any time"
     return " --> ".join(STATES[mode])
 
 
@@ -297,6 +308,13 @@ def render_intent_table() -> str:
 def render_transitions_list() -> str:
     lines = []
     for mode in MODES:
+        if mode == "interactive":
+            working = ", ".join(f"`{state}`" for state in INTERACTIVE_WORKING)
+            lines.append(
+                f"- **interactive**: {working} in any order; any of them->`closed` and back; "
+                "`assessing`->retained"
+            )
+            continue
         edges = []
         for source in STATES[mode]:
             targets = sorted(TRANSITIONS[mode].get(source, set()))
