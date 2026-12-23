@@ -25,7 +25,8 @@ The learner can ask for this at any time, including before any teaching.
    If they ask for help, give it, write it under `Help used` right away, and
    treat the attempt as practice, whether or not they finish it. After help or
    a `needs-practice`, the next attempt needs a different task: repeating the
-   same one shows recall, not the ability, and the tool refuses it.
+   same one shows recall, not the ability, and the tool refuses it. The same
+   holds once they have read the grading notes, which the tool cannot see.
 5. Fill in `Help used` in the record: `none`, or what help was given. Then
    dispatch the `assessor` subagent with the study directory and the attempt
    record. Do not describe the tutoring or what you expect.
@@ -37,9 +38,10 @@ The learner can ask for this at any time, including before any teaching.
 7. They choose what follows:
    - accept a pass: with their explicit yes to each, record the `evidence` gate
      and the `mastery` gate (`--recorded-by agent`, quoting them), then move to
-     `retained`. `evidence` means that the sources behind the material hold up;
-     in a study without sources, tell them that it rests on general knowledge
-     and put that in the note. Offer a learning note, a knowledge unit with a
+     `retained`. A study that runs experiments also needs the `experiments`
+     gate: their yes that the runs hold up. `evidence` means that the sources
+     behind the material hold up; in a study without sources, tell them that it
+     rests on general knowledge and put that in the note. Offer a learning note, a knowledge unit with a
      first review (`python3 tools/review.py schedule <unit-id> --in 7d`), and a
      date to try the task again, as `- Next due: YYYY-MM-DD` under Reviews in
      `learning/mastery.md`; `/review-due` brings it back;

@@ -2,9 +2,10 @@
 
 <!--
 One practice problem. `python3 tools/study.py practice <study-id> --item <name>`
-prints the Problem section and withholds Hints and Solution, so administering
-an item cannot put the answer on screen first. Keep those headings spelled as
-they are here; the withholding is by heading name.
+prints the Problem section and withholds everything else, so administering an
+item cannot put the answer on screen first. Keep the Problem heading as it is
+here. Context, Given, Setup, or Part headings are printed too; what stands under
+a heading the tool does not know is withheld, so use a list or bold text there.
 -->
 
 Kind: [near | transfer]

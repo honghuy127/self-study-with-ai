@@ -38,7 +38,9 @@ In `learning/mastery.md`, write one task that needs the target capability, and
 under "What counts as demonstrated" what a passing answer must do. The learner
 sees and agrees to both before the attempt, so neither may hint at the answer.
 Anything that would give it away goes under "Grading notes", with that exact
-heading. If the learner was helped with an earlier task, or did not pass it,
+heading. Write the parts of a task or a criterion as a list or as `### Part
+...`: the tools refuse other headings there, because they cannot tell them from
+an answer key. If the learner was helped with an earlier task, or did not pass it,
 write a different one. What you return is read in the learner's conversation:
 return the task and the criterion, and of the grading notes only that they
 exist.

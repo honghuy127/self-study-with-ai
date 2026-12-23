@@ -132,8 +132,9 @@ mastery check are there when you want them.
 Gates apply only to a claim of mastery (`retained`): you agree on the task
 before the attempt, the assessor judges what you wrote, and you decide whether
 to accept the verdict. The approval needs your latest attempt to be answered
-without help and judged a `pass`; changing the target or trying again reopens
-it. After help or a `needs-practice`, the next check uses a different task,
+without help and judged a `pass`; changing the task or trying again reopens it,
+while your approval of the sources stays until the question itself changes.
+After help or a `needs-practice`, the next check uses a different task,
 because repeating the same one would only show that you remember it. Saying yes
 in the conversation is enough; the agent records it with your words. If you
 have what you came for, stop: `closed` is a complete ending that claims
@@ -332,8 +333,8 @@ Human-driven, via the CLIs:
 Ask for a review of anything: a report draft, a derivation, a practice answer,
 a learning note. `tools/cross_review.py` gives the same files to the `claude`
 and `codex` CLIs, which work separately, and saves both reports in the study's
-`reviews/`. Both start without your settings, plugins, MCP servers, or web
-access, and can read this repository but not change it. Codex does still read
+`reviews/`. Both start without your settings, skills, plugins, MCP servers, or
+web access, and can read this repository but not change it. Codex does still read
 your personal `~/.codex/AGENTS.md`, if you have one. The agent then checks the
 findings against your files and tells you which ones hold and who found them.
 You decide what to change.

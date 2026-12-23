@@ -98,6 +98,7 @@ class CrossReviewTests(unittest.TestCase):
         self.assertIn("--ignore-user-config", codex)
         disabled = {codex[i + 1] for i, part in enumerate(codex) if part == "--disable"}
         self.assertLessEqual({"apps", "plugins", "hooks", "image_generation"}, disabled)
+        self.assertIn("skills.include_instructions=false", codex)
         self.assertIn("--no-subagents", codex)
         self.assertIn('approval_policy="never"', codex)
         self.assertEqual(codex[codex.index("--web-search") + 1], "disabled")
@@ -143,6 +144,26 @@ class CrossReviewTests(unittest.TestCase):
         self.assertIn("claude says step 2 fails", out)
         self.assertTrue((self.study / "reviews" / "r1-codex.md").is_file())
 
+    def test_a_report_with_a_broken_character_costs_neither_report(self) -> None:
+        self.install("claude", 'print(\'{"is_error": false, "result": "step 2 \\\\ud83d fails", "modelUsage": {}}\')')
+        self.install("codex", "import time; time.sleep(0.5)\n" + CODEX_OK)
+        code, _ = self.run_tool("2026-08_learn", "learning/answer.md")
+        self.assertEqual(code, 0)
+        self.assertIn("step 2 ? fails", (self.study / "reviews" / "r1-claude.md").read_text(encoding="utf-8"))
+        self.assertTrue((self.study / "reviews" / "r1-codex.md").is_file())
+
+    def test_a_report_cut_short_by_the_disk_does_not_stay(self) -> None:
+        reviews = self.study / "reviews"
+        reviews.mkdir()
+
+        def half_written(path: Path, text: str, **_: object) -> None:
+            path.write_bytes(text[:20].encode())
+            raise OSError("disk full")
+
+        with mock.patch.object(Path, "write_text", half_written), self.assertRaises(OSError):
+            cross_review.save(cross_review.Report("claude", text="mine"), reviews, 1, {}, "")
+        self.assertEqual(list(reviews.iterdir()), [])
+
     def test_the_record_names_the_version_that_was_sent(self) -> None:
         before = cross_review.fingerprint(self.answer)
         self.install("claude", CLAUDE_OK)
@@ -166,7 +187,11 @@ class CrossReviewTests(unittest.TestCase):
         for name, kept_closed in (("learning/attempts/mastery_x.md", True), ("learning/answer.md", False)):
             _, out = self.run_tool("2026-08_learn", name, "--dry-run")
             self.assertEqual("Do not open learning/journal.md" in out, kept_closed)
-            self.assertEqual("do not quote or paraphrase the grading notes" in out, kept_closed)
+            # Any file of the study can lead a reviewer to the answer key.
+            self.assertIn("do not quote or paraphrase the grading notes", out)
+        (self.study / "study.yaml").write_text("mode: delegated\n", encoding="utf-8")
+        _, out = self.run_tool("2026-08_learn", "learning/answer.md", "--dry-run")
+        self.assertNotIn("grading notes", out)
 
     def test_a_missing_or_failing_reviewer_is_named_and_the_other_is_kept(self) -> None:
         self.install("claude", CLAUDE_OK)

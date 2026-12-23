@@ -28,7 +28,8 @@ reports; the person who asked decides what changes.
    "<their question>"`. It can take longer than a foreground command may run,
    so run it in the background where you can. If one reviewer is missing or fails, say which one
    and why, and never present one report as two. The `reviewer` subagent can
-   fill the gap as a second context; name it as that.
+   fill the gap as a second context: give it the prompt that `--dry-run` prints,
+   so that it works under the same limits, and name it as what it is.
 5. **Compare the reports** in `reviews/` against the files:
    - found by both: confirm it in the file, then report it;
    - found by one: check it yourself, and say whether it holds;

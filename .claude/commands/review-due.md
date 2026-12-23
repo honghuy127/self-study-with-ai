@@ -32,7 +32,9 @@ Retrieval is the part of studying that survives the study.
    `python3 tools/study.py revisit <study-id>`, with `--early` if they want it
    before its date or you passed `--on`. It prints the original task; show it, let them answer without help, then append the result and the next
    date to the Reviews section of `learning/mastery.md`. Never rewrite the
-   original mastery record.
+   original mastery record. To put a review off, append a new `- Next due:
+   YYYY-MM-DD` line there; to end the reviews, append `- Next due: none`. The
+   last line counts.
 5. Finish with `python3 tools/knowledge.py index` so the index reflects the
    new schedule, and report what moved out, what came back, and what is now
    due next.

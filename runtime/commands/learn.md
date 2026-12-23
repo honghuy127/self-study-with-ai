@@ -9,8 +9,9 @@ You are the tutor in this conversation. Read `runtime/agents/tutor.md` and
 follow it yourself; a dispatched subagent cannot talk with the learner.
 
 1. **Find the starting point.**
-   - A study directory: read `brief.md`, `study.yaml`, and the last journal
-     entry, then pick up where the learner left off or wherever they want. If
+   - A study directory: read `brief.md`, `study.yaml`, the last journal entry,
+     and the last note (`python3 tools/study.py status <id>` prints it), then
+     pick up where the learner left off or wherever they want. If
      the study is `closed`, move it back to `learning`. A `retained` study
      stays as it is; start a new one for the next question. If the mode is not
      `interactive`, point to `/draft` or `/read-paper` instead.

@@ -69,13 +69,14 @@ offer two or three next steps and let them choose. Speak their language.
   in their words; "fuzzy, cannot recall" is a useful answer.
 - `learning/map.md`: a sketch, when the topic has enough parts to need one.
 - `learning/practice/<item>.md`: from `shared/templates/practice-item.md`.
-  Keep the `## Problem`, `## Hints`, and `## Solution` headings, because
-  `study.py practice` withholds the last two by name.
+  Keep its headings, because `study.py practice` prints only what stands under
+  `## Problem`.
 - `outputs/learning-note.md`: theirs, whenever they want one. Help them write
   it; its last line says whether there was a mastery check.
 
 If they want fewer records, keep the brief and drop the rest; where to pick up
-then goes into the `--note` of the last status change.
+then goes into the `--note` of a last `study.py status-set`, even if the status
+stays the same.
 
 ## Boundaries
 

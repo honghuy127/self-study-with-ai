@@ -71,7 +71,7 @@ def next_interval(current: int, result: str, help_level: str = "none") -> int:
     for rung in LADDER:
         if rung > current:
             return rung
-    return LADDER[-1]
+    return max(current, LADDER[-1])
 
 
 def review_state(unit: knowledge.Unit) -> dict:
@@ -101,14 +101,19 @@ def append_log(record: dict) -> None:
 def last_review_date(text: str) -> str:
     """The date in force in a mastery record, or ''.
 
-    Reviews are appended, so the last date counts even when an earlier entry
-    names a later one: a missed review comes back sooner.
+    Reviews are appended, so the last entry counts even when an earlier one
+    names a later date: a missed review comes back sooner. `none` or nothing
+    ends the schedule. An entry nobody can read as a date, or the template's own,
+    leaves the one before it in force, so that a typo does not lose a review.
     """
-    for value in reversed(re.findall(r"(?im)^\s*(?:-\s*)?next due:\s*(\d{4}-\d{2}-\d{2})", text)):
-        try:
-            return dt.date.fromisoformat(value).isoformat()
-        except ValueError:
-            continue
+    for value in reversed(re.findall(r"(?im)^[ \t]*(?:-[ \t]*)?[*_]*next due:[*_]*[ \t]*(.*?)[ \t]*$", text)):
+        if re.fullmatch(r"[*_\[-]*(?:(?:none|never|n/?a)\b.*)?", value, re.IGNORECASE):
+            return ""
+        if match := re.match(r"\[?(\d{4}-\d{2}-\d{2})(?!\w)", value):
+            try:
+                return dt.date.fromisoformat(match.group(1)).isoformat()
+            except ValueError:
+                continue
     return ""
 
 

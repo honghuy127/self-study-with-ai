@@ -8,13 +8,14 @@
 
 Both reviewers get the same prompt, run at the same time, and never see each
 other's report. They can read this repository and change nothing: they start
-without your Claude and Codex settings, project instructions, MCP servers,
-plugins, or web access. Two things of yours still reach Codex: its model and
-effort, which are carried over, and your personal `~/.codex/AGENTS.md`, for
-which the CLI documents no off switch. Each report lands in the study's `reviews/`
-as `r<N>-claude.md` and `r<N>-codex.md`; for files outside a study, in
-`shared/inbox/reviews/`. Agreement between two models is a hint, not proof:
-whoever ran this still checks the findings against the files.
+without your Claude and Codex settings, project instructions, skills, MCP
+servers, plugins, or web access. Two things of yours still reach Codex: its
+model and effort, which are carried over, and your personal
+`~/.codex/AGENTS.md`, for which the CLI documents no off switch. Each report
+lands in the study's `reviews/` as `r<N>-claude.md` and `r<N>-codex.md`; for
+files outside a study, in `shared/inbox/reviews/`. Agreement between two models
+is a hint, not proof: whoever ran this still checks the findings against the
+files.
 
 The files you name, and whatever else in the repository a reviewer opens to
 check them, are sent to both providers, on the accounts the `claude` and
@@ -74,9 +75,10 @@ READING = "Read them in full, and open the sources, notes, or code they rely on.
 READING_ATTEMPT = (
     "This is an unaided mastery attempt. Judge the answer from the attempt record, the study's brief.md, and "
     "learning/mastery.md alone. Do not open learning/journal.md, learning/map.md, learning/practice/, or outputs/: "
-    "they hold the tutoring and the worked solutions. The learner reads your report, so do not quote or paraphrase "
-    "the grading notes in it."
+    "they hold the tutoring and the worked solutions."
 )
+# Any file of an interactive study can lead a reviewer to the answer key.
+KEEP_KEY = " The learner reads your report, so do not quote or paraphrase the grading notes in learning/mastery.md."
 
 
 @dataclass
@@ -97,6 +99,10 @@ def study_of(path: Path) -> Path | None:
     return None
 
 
+def mode_of(study: Path) -> str:
+    return (yaml.safe_load((study / "study.yaml").read_text(encoding="utf-8")) or {}).get("mode", "")
+
+
 def resolve(targets: list[str]) -> tuple[list[Path], Path | None]:
     """Turn the arguments into files, plus the study they belong to."""
     first = Path(targets[0])
@@ -104,8 +110,7 @@ def resolve(targets: list[str]) -> tuple[list[Path], Path | None]:
     if study:
         names = targets[1:]
         if not names:
-            mode = (yaml.safe_load((study / "study.yaml").read_text(encoding="utf-8")) or {}).get("mode")
-            names = [name for name in DEFAULT_FILES.get(mode, ()) if (study / name).is_file()]
+            names = [name for name in DEFAULT_FILES.get(mode_of(study), ()) if (study / name).is_file()]
             if not names:
                 raise SystemExit("cross_review: name the file to review, e.g. learning/practice/<item>.md")
         bases = (study, Path.cwd(), ROOT)
@@ -125,6 +130,9 @@ def resolve(targets: list[str]) -> tuple[list[Path], Path | None]:
 
 def build_prompt(files: list[Path], study: Path | None, focus: str) -> str:
     context = ""
+    reading = READING_ATTEMPT if any(path.parent.name == "attempts" for path in files) else READING
+    if study and mode_of(study) == "interactive":
+        reading += KEEP_KEY
     if study and (study / "brief.md").is_file():
         context = f"The goal of the study is in {(study / 'brief.md').relative_to(ROOT).as_posix()}.\n\n"
     return PROMPT.format(
@@ -132,7 +140,7 @@ def build_prompt(files: list[Path], study: Path | None, focus: str) -> str:
         files="\n".join(f"- {path.relative_to(ROOT).as_posix()}" for path in files),
         context=context,
         focus=f"The person asking wants to know: {focus}\n\n" if focus else "",
-        reading=READING_ATTEMPT if any(path.parent.name == "attempts" for path in files) else READING,
+        reading=reading,
     )
 
 
@@ -161,13 +169,14 @@ def command(reviewer: str, last_message: Path) -> list[str]:
         ]  # fmt: skip
     # The sandbox covers only the shell commands Codex runs. MCP servers, plugins
     # and connectors live outside it, so they are not loaded at all. A review
-    # needs no images and no subagents, and nobody is there to approve a request.
+    # needs no images, subagents or personal skills, and nobody is there to
+    # approve a request.
     return [
         "codex", "exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules",
         "--disable", "apps", "--disable", "plugins", "--disable", "hooks",
         "--disable", "browser_use", "--disable", "computer_use", "--disable", "image_generation",
         "--no-subagents", "--web-search", "disabled", "-c", 'approval_policy="never"',
-        "-c", "project_doc_max_bytes=0", *codex_preferences(), "--ephemeral", "--color", "never",
+        "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false", *codex_preferences(), "--ephemeral", "--color", "never",
         "--cd", str(ROOT), "--output-last-message", str(last_message), "-",
     ]  # fmt: skip
 
@@ -215,7 +224,8 @@ def read_claude(proc: subprocess.CompletedProcess) -> Report:
         data = None
     if not isinstance(data, dict):
         return Report("claude", error=tail(proc.stderr or proc.stdout))
-    text = str(data.get("result") or "").strip()
+    # JSON can carry half a character, which no file can store.
+    text = str(data.get("result") or "").strip().encode("utf-8", "replace").decode("utf-8")
     if proc.returncode != 0 or data.get("is_error") or not text:
         return Report("claude", error=tail(text or proc.stderr))
     return Report("claude", text=text, model=", ".join(data.get("modelUsage") or {}))
@@ -247,7 +257,11 @@ def save(report: Report, directory: Path, number: int, sent: dict[Path, str], fo
         lines.append(f"- File: {file.relative_to(ROOT).as_posix()} (sha256 {digest}{changed})")
     if focus:
         lines.append(f"- Focus: {focus}")
-    path.write_text("\n".join(lines) + f"\n\n{report.text}\n", encoding="utf-8")
+    try:
+        path.write_text("\n".join(lines) + f"\n\n{report.text}\n", encoding="utf-8")
+    except OSError:
+        path.unlink(missing_ok=True)  # half a report looks like a whole one
+        raise
     return path
 
 
@@ -287,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 path = save(report, directory, number, sent, args.focus)
                 print(f"{report.reviewer}: {path.relative_to(ROOT).as_posix()}", flush=True)
-            except OSError as exc:
+            except Exception as exc:  # noqa: BLE001
                 failed = True
                 print(f"{report.reviewer}: the report could not be saved ({exc}), so here it is:\n\n{report.text}\n", flush=True)
     return 1 if failed else 0

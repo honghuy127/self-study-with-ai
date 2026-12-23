@@ -33,6 +33,8 @@ class LadderTests(unittest.TestCase):
 
     def test_recall_saturates_at_the_top_rung(self) -> None:
         self.assertEqual(review.next_interval(365, "recalled"), 365)
+        # A longer interval of the learner's own does not shrink because they remembered.
+        self.assertEqual(review.next_interval(730, "recalled"), 730)
 
     def test_partial_holds_the_current_rung(self) -> None:
         self.assertEqual(review.next_interval(30, "partial"), 30)
@@ -189,6 +191,20 @@ class ReviewQueueTests(unittest.TestCase):
         self.assertIn("2026-08_pilot", out)
         self.assertEqual(review.last_review_date(text + "- Next due: 2026-13-40\n"), "2026-09-01")
         self.assertEqual(review.last_review_date("- Next due: [YYYY-MM-DD]\n"), "")
+        for entry, expected in (
+            ("- Next due: none\n", ""),
+            ("- Next due: none (I use this every day)\n", ""),
+            ("- Next due: **none**\n", ""),
+            ("- Next due:\n", ""),
+            ("- Next due:\n2026-10-01 was a good day\n", ""),
+            ("- Next due: [YYYY-MM-DD]\n", "2026-09-01"),
+            ("- Next due: 2026-10-01garbage\n", "2026-09-01"),
+            ("- Next due: 2026-10-011\n", "2026-09-01"),
+            ("- Next due: [2026-10-01]\n", "2026-10-01"),
+            ("- **Next due:** 2026-10-01 (in a month)\n", "2026-10-01"),
+        ):
+            with self.subTest(entry=entry):
+                self.assertEqual(review.last_review_date(text + entry), expected)
 
 
 if __name__ == "__main__":

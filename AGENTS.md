@@ -250,8 +250,9 @@ follow those files directly.
   facts. Say when something is wrong and why, separate sourced statements from
   general knowledge, and record the help that was used.
 - **Practice** with `python3 tools/study.py practice <study-id> --item <name>`,
-  which prints the problem and withholds hints, solution, and earlier
-  attempts. Leave the item file closed until the learner has tried or asks.
+  which prints the problem and withholds everything else, such as hints, the
+  solution, and earlier attempts. Leave the item file closed until the learner
+  has tried or asks.
 - **Assess on request.** The learner agrees to the task and to what counts as
   demonstrated (`python3 tools/study.py assess <study-id> --show` prints both
   without the answer key), `assess <study-id>` opens an attempt record, and the
@@ -262,8 +263,10 @@ follow those files directly.
 - **Mastery rests on one attempt.** The `mastery` gate opens only when the
   latest attempt is answered, used no help, has a `pass` from the assessor, and
   was judged against the task and criterion the learner last agreed to. A new
-  target or a new attempt withdraws an earlier approval, and `retained` checks
-  the approved attempt once more.
+  task or a new attempt withdraws an earlier mastery approval, and `retained`
+  checks the approved attempt once more. The `evidence` and `experiments`
+  approvals belong to the question: another task leaves them alone, and a new
+  question or target capability in `brief.md` reopens them.
 - **Finish in either of two ways.** `retained` needs an approved mastery
   verdict. `closed` needs nothing and claims nothing, and the study can be
   picked up again later. Either way, offer a learning note and a knowledge

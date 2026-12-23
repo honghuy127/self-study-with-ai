@@ -78,16 +78,28 @@ BASELINE_SENTINEL = "[What the learner produced unaided"
 AGREED_SECTIONS = ("mastery task", "what counts as demonstrated", "grading notes")
 MASTERY_SECTIONS = (*AGREED_SECTIONS, "capabilities", "verdict", "reviews")
 ATTEMPT_SECTIONS = ("task as administered", "learner response, verbatim", "capability judgments", "verdict")
+ATTEMPT_FIELDS = ("Agreed task and criterion", "Help used", "Baseline", "Earlier attempts at this same task")
 RESPONSE_PLACEHOLDER = "[the learner's own words; never paraphrased into correctness]"
+HELP_PLACEHOLDER = "[fill in after the answer: none, or what help was given]"
 
 # A section that is only a bracketed note or a to-do marker has not been written.
 UNWRITTEN_RE = re.compile(r"\[[^\[\]]*\]|(?:todo|tbd|tba|fixme)(?:\W*|\s*:.*)|none|n/?a|\W+", re.IGNORECASE)
 
-# A heading that announces the answer. The task and the criterion are shown to
-# the learner, so an answer key under such a heading would be shown with them.
-KEY_HEADING_RE = re.compile(
-    r"(?im)^#{2,6}[ \t]+((?:(?:model|reference|expected|sample|worked|correct)[ \t]+)?"
-    r"(?:answers?|solutions?)(?:[ \t]+key)?[ \t]*(?:[(:].*)?|(?:grading|marking|rubric|assessor)\b.*)$"
+# A verdict starts with its word, in any markup. The template's "[pass | needs-practice]" is not one.
+VERDICT_RE = re.compile(r"[*_`\s\[>-]*(?:verdict:[*_\s]*)?(pass|needs[- ]practice)\b(?!\s*\|)", re.IGNORECASE)
+
+HEADING_RE = re.compile(r"(?m)^ {0,3}(#(?=[ \t])|#{2,6}(?!#))[ \t]*(.+?)[ \t]*$")
+UNDERLINED_RE = re.compile(r"(?m)^ {0,3}([\w*_][^\n]*?)[ \t]*\n {0,3}(?:=+|-{2,})[ \t]*$")
+CODE_BLOCK_RE = re.compile(r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[`~]*[ \t]*$")
+
+# Titles that plainly belong to a question, once their number and markup are
+# gone. What stands under any other heading may be the answer, in words nobody
+# foresaw, so it is never printed to a learner who has yet to answer.
+QUESTION_TITLE_RE = re.compile(
+    r"(?:\w|\d+|answer format\b.*|(?:your\s+)?(?:problem|question|exercise|task|goal|part|context|background|given|setup|data|"
+    r"input|output|format|notation|definition|assumption|constraint|requirement)s?\b"
+    r"(?!.*(?<!your )\b(?:answer|solution|hint)s?\b).*)?",
+    re.IGNORECASE,
 )
 
 
@@ -109,6 +121,12 @@ def read_events(study: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def last_note(study: Path) -> str:
+    """What the last status command said, which is where a learner who wants few records picks up."""
+    notes = [event.get("note") for event in read_events(study) if event.get("type") in ("transition", "note")]
+    return str(notes[-1] or "") if notes else ""
+
+
 def gate_value(text: str, gate: str) -> object:
     match = re.search(rf"(?m)^  {gate}: (\S+)", text)
     if not match:
@@ -127,8 +145,13 @@ def cmd_status_set(study: Path, target: str, note: str) -> int:
     if mode not in TRANSITIONS:
         raise SystemExit(f"study: unknown mode {mode!r} in {study.name}")
     current = data.get("status")
-    if mode == "interactive" and target == current:
-        print(f"{study.name}: already {current}")
+    if target == current:
+        # Repeating a command is harmless, and a new note may say where to pick up.
+        if note and note != last_note(study):
+            append_event(study, {"type": "note", "status": current, "note": note, "actor": "agent"})
+            print(f"{study.name}: already {current}; the note is recorded")
+        else:
+            print(f"{study.name}: already {current}")
         return 0
     allowed = TRANSITIONS[mode].get(current, set())
     if target not in allowed:
@@ -171,6 +194,8 @@ def cmd_status(study: Path) -> int:
     print(f"mode: {mode}  {dims}")
     print(f"deliverables: {', '.join(deliverables) if deliverables else 'none'}")
     print(f"status: {status}" + (f" (cleaned {cleaned})" if cleaned else ""))
+    if note := last_note(study):
+        print(f"last note: {note}")
     print("gates:")
     gates = data.get("gates") or {}
     for name in MODE_GATES.get(mode, ()):  # type: ignore[index]
@@ -211,9 +236,10 @@ def reset_gate(study: Path, gate: str, why: str) -> None:
 def renew_scope(study: Path, status: object, record: dict) -> int:
     """Record a new agreement on the target of an interactive study.
 
-    Refusing it would punish a learner for changing their mind. Approvals given
-    for the previous target do not carry over. Writing the first task spells out
-    the target that was agreed, so it withdraws nothing.
+    Refusing it would punish a learner for changing their mind. A mastery
+    approval belongs to one task and criterion. The approvals of the sources and
+    of the experiments belong to the question, so another task for the same
+    question leaves them alone.
     """
     if status == "retained":
         raise SystemExit("study: a retained study keeps its target; start a new study for the next one")
@@ -222,10 +248,26 @@ def renew_scope(study: Path, status: object, record: dict) -> int:
     manifest.write_text(with_last_verdict(manifest.read_text(encoding="utf-8"), record["verdict"]), encoding="utf-8")
     append_event(study, {**record, "type": "scope-change"})
     print(f"recorded the new scope for {study.name}")
-    if not contract or (previous and contract != previous):
-        for gate in ("evidence_approved", "experiments_approved", "mastery_approved"):
+    for gate in ("evidence_approved", "experiments_approved"):
+        given_for = target_approved_for(study, gate)
+        # When the brief named no question then, the task is all there is to compare.
+        if question_moved(study, given_for) or (not given_for and previous and contract != previous):
             reset_gate(study, gate, "the target changed")
+    if contract != previous or question_moved(study, target_approved_for(study, "mastery_approved")):
+        reset_gate(study, "mastery_approved", "the target changed")
     return 0
+
+
+def target_approved_for(study: Path, gate: str) -> dict[str, str]:
+    """What the brief asked when a gate was last approved; {} if it did not say."""
+    given = [event for event in read_events(study) if event.get("type") == "approval" and event.get("gate") == gate]
+    return (given[-1].get("target") or {}) if given else {}
+
+
+def question_moved(study: Path, given_for: dict[str, str]) -> bool:
+    """Whether the brief now asks something else. Filling in what was still open does not count."""
+    now = target_of(study)
+    return any(now.get(name) != value for name, value in given_for.items())
 
 
 def with_last_verdict(text: str, verdict: str) -> str:
@@ -265,6 +307,8 @@ def cmd_approve(
         "date": dt.date.today().isoformat(),
         "verdict": verdict,
     }
+    if mode == "interactive":
+        record["target"] = target_of(study)
     if evidence:
         record["evidence_inspected"] = evidence
     if reopen:
@@ -292,27 +336,41 @@ def cmd_approve(
     return 0
 
 
-SECTION_RE = re.compile(r"(?m)^##\s+(.+?)\s*$")
+def headings(text: str) -> list[tuple[int, int, str, int]]:
+    """Every heading as (start, level, title, end). An underlined one has level 0.
 
-# Practice files hold the answer next to the question. These
-# sections are withheld until the learner has attempted the item, so the
-# administering process never puts a solution on screen first.
-WITHHELD_SECTIONS = ("hints", "solution", "expected", "answer", "attempt record")
+    A comment in a code block looks like a heading. It is taken for one only
+    when an empty line follows, because then the block was probably never closed.
+    """
+    blocks = [match.span() for match in CODE_BLOCK_RE.finditer(text)]
+
+    def is_comment(match: re.Match) -> bool:
+        inside = any(start <= match.start() < end for start, end in blocks)
+        return inside and (len(match.group(1)) == 1 or not re.match(r"\n[ \t]*(?:\n|\Z)", text[match.end():]))
+
+    found = [(m.start(), len(m.group(1)), m.group(2), m.end()) for m in HEADING_RE.finditer(text) if not is_comment(m)]
+    for match in UNDERLINED_RE.finditer(text):
+        if not any(start <= match.start() < end for start, end in blocks):
+            found.append((match.start(), 0, match.group(1), match.end()))
+    return sorted(found)
 
 
 def split_sections(text: str) -> list[tuple[str, str]]:
     """Split a markdown body into (heading, body) pairs at level-two headings."""
-    matches = list(SECTION_RE.finditer(text))
-    sections: list[tuple[str, str]] = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        sections.append((match.group(1), text[match.end():end].strip("\n")))
-    return sections
+    marks = [(start, title, end) for start, level, title, end in headings(text) if level == 2]
+    ends = [start for start, _, _ in marks[1:]] + [len(text)]
+    return [(title, text[body:end].strip("\n")) for (_, title, body), end in zip(marks, ends, strict=True)]
 
 
-def is_withheld(heading: str) -> bool:
-    lowered = heading.strip().lower()
-    return any(lowered.startswith(name) for name in WITHHELD_SECTIONS)
+def in_question(title: str) -> bool:
+    """Whether a heading plainly belongs to the question: '**Part 2.** Setup' does, 'Notes' may not."""
+    plain = re.sub(r"^[\W_]*(?:(?:\d+|[a-z])[.):]+[\W_]*)?|[\W_]+$", "", title, flags=re.IGNORECASE)
+    return bool(QUESTION_TITLE_RE.fullmatch(plain))
+
+
+def foreign_heading(text: str) -> tuple[int, str] | None:
+    """Where the first heading stands that may announce an answer, and its title."""
+    return next(((start, title) for start, _, title, _ in headings(text) if not in_question(title)), None)
 
 
 def known_sections(text: str, names: tuple[str, ...]) -> dict[str, str]:
@@ -358,12 +416,18 @@ def agreed_sections(study: Path) -> dict[str, str]:
 def shown_sections(study: Path) -> tuple[str, str, bool]:
     """The task and the criterion, which the learner sees, and whether there is an answer key, which they do not."""
     task, criterion, key = agreed_sections(study).values()
-    if match := KEY_HEADING_RE.search(f"{task}\n{criterion}"):
-        raise SystemExit(
-            f"study: learning/mastery.md has the heading {match.group(1).strip()!r} in the part the learner sees. "
-            "Move an answer key under '## Grading notes'; if it is part of the task, give it another heading."
-        )
+    refuse_answer_in(task)
+    refuse_answer_in(criterion)
     return task, criterion, bool(key)
+
+
+def refuse_answer_in(text: str) -> None:
+    if found := foreign_heading(text):
+        raise SystemExit(
+            f"study: learning/mastery.md has the heading {found[1]!r} in the part the learner sees, and it may hold the "
+            "answer. Move an answer key under '## Grading notes', spelled like that. If it belongs to the task, make it "
+            "a list item or bold text, or call it 'Part ...'."
+        )
 
 
 def contract_of(study: Path) -> str:
@@ -371,13 +435,35 @@ def contract_of(study: Path) -> str:
     sections = agreed_sections(study)
     if not all(sections[name] for name in AGREED_SECTIONS[:2]):
         return ""
-    return hashlib.sha256("\0".join(sections.values()).encode("utf-8")).hexdigest()[:12]
+    return fingerprint("\0".join(flat(text) for text in sections.values()))
+
+
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def target_of(study: Path) -> dict[str, str]:
+    """Fingerprints of the question and the target capability in the brief, for those that are written."""
+    brief = study / "brief.md"
+    text = re.sub(r"(?s)<!--.*?-->", "", brief.read_text(encoding="utf-8")) if brief.is_file() else ""
+    target = {}
+    for name in ("primary question", "target capability"):
+        match = re.search(rf"(?ims)^[ \t]*(?:[-*][ \t]+)?{name}:(.*?)(?=^[ \t]*[-*][ \t]|^#|\Z)", text)
+        if match and is_written(match.group(1).strip(), ""):
+            target[name] = fingerprint(flat(match.group(1)))
+    return target
 
 
 def agreed_contract(study: Path) -> str:
     """The fingerprint the learner last agreed to."""
     agreed = [event.get("contract", "") for event in read_events(study) if event.get("gate") == "scope_approved"]
     return agreed[-1] if agreed else ""
+
+
+def verdict_of(text: str) -> str:
+    """'pass', 'needs-practice', or '' when no verdict was given yet."""
+    match = VERDICT_RE.match(text)
+    return match.group(1).lower().replace(" ", "-") if match else ""
 
 
 def read_attempt(path: Path) -> dict[str, str]:
@@ -387,16 +473,19 @@ def read_attempt(path: Path) -> dict[str, str]:
     head = text.split("\n## ", 1)[0]
 
     def field(name: str) -> str:
-        match = re.search(rf"(?m)^{name}:[ \t]*(.*)$", head)
-        return match.group(1).strip() if match else ""
+        """Everything up to the next field, so that help noted on a line of its own counts."""
+        match = re.search(rf"(?ms)^{name}:(.*?)(?=^(?:{'|'.join(ATTEMPT_FIELDS)}):|\Z)", head)
+        return flat(match.group(1)) if match else ""
 
-    response = sections.get("learner response, verbatim", "")
+    response = sections.get("learner response, verbatim", "").replace(RESPONSE_PLACEHOLDER, "").strip()
+    if re.fullmatch(r"\W*(?:todo|tbd|tba|fixme)\W*", response, re.IGNORECASE):
+        response = ""
     return {
         "contract": field("Agreed task and criterion"),
-        "help": field("Help used").rstrip("."),
+        "help": field("Help used").replace(HELP_PLACEHOLDER, "").strip(" []*_`.-"),
         "task": sections.get("task as administered", ""),
-        "response": "" if response == RESPONSE_PLACEHOLDER else response,
-        "verdict": sections.get("verdict", ""),
+        "response": response,
+        "verdict": verdict_of(sections.get("verdict", "")),
     }
 
 
@@ -417,8 +506,10 @@ def passing_attempt(study: Path) -> Path:
         problem = "it has no recorded answer (if it was opened by mistake, the learner can delete that file)"
     elif attempt["help"].lower() != "none":
         problem = f"'Help used' says {attempt['help'] or 'nothing'!r}; only an attempt with 'none' shows unaided ability"
-    elif not re.match(r"[*_`\s\[]*pass\b(?!\s*\|)", attempt["verdict"], re.IGNORECASE):
+    elif attempt["verdict"] != "pass":
         problem = "its Verdict section does not start with 'pass'"
+    elif spoiled := earlier_answers(study, attempt["task"])[1]:
+        problem = f"the same task was tried with help or judged needs-practice in {', '.join(spoiled)}; agree on another task"
     elif not attempt["contract"]:
         problem = "it does not name the agreed task and criterion; study.py assess opens a record that does"
     elif attempt["contract"] != contract_of(study):
@@ -431,11 +522,23 @@ def passing_attempt(study: Path) -> Path:
 
 
 def confirm_mastery(study: Path) -> None:
-    """Check again, on entry to `retained`, that the approved attempt still carries the claim.
+    """Check again, on entry to `retained`, that the approvals still carry the claim.
 
-    The task, the verdict, or the latest attempt can change after the approval.
-    Then the approval is withdrawn, so that it can be given again on what holds now.
+    The question, the task, the verdict, or the latest attempt can change after
+    an approval. Then it is withdrawn, so that it can be given again on what holds now.
     """
+    moved = [
+        gate
+        for gate in ("evidence_approved", "experiments_approved", "mastery_approved")
+        if question_moved(study, target_approved_for(study, gate))
+    ]
+    if moved:
+        for gate in moved:
+            reset_gate(study, gate, "the question in brief.md changed after it was given")
+        raise SystemExit(
+            f"study: brief.md asks something else than when {', '.join(moved)} was given; "
+            "ask the learner whether each still holds for the new question"
+        )
     approved = [
         event.get("attempt", "")
         for event in read_events(study)
@@ -462,28 +565,27 @@ def earlier_answers(study: Path, task: str) -> tuple[list[str], list[str]]:
         attempt = read_attempt(path)
         if flat(attempt["task"]) != flat(task):
             continue
-        used = "" if attempt["help"].startswith("[") else attempt["help"]
         answer = "" if attempt["response"] else "; no answer recorded"
-        listed.append(f"{path.name} (help used: {used or 'not recorded'}{answer})")
-        if (used and used.lower() != "none") or re.match(r"[*_`\s]*needs-practice\b", attempt["verdict"], re.IGNORECASE):
+        listed.append(f"{path.name} (help used: {attempt['help'] or 'not recorded'}{answer})")
+        if attempt["help"].lower() not in ("", "none") or attempt["verdict"] == "needs-practice":
             spoiled.append(path.name)
     return listed, spoiled
 
 
 def show_problem(path: Path) -> bool:
-    """Print only the presentable sections of a practice item.
+    """Print the problem of a practice item, up to the first heading that may announce the answer.
 
     Returns True when something was withheld, so the caller can say so
     without naming what it was.
     """
     sections = split_sections(path.read_text(encoding="utf-8"))
-    if not sections:
-        raise SystemExit(f"study: {path.name} has no '## ' sections; fill it from shared/templates/practice-item.md")
-    withheld = False
-    for heading, body in sections:
-        if is_withheld(heading):
-            withheld = True
-            continue
+    shown = [(heading, body) for heading, body in sections if in_question(heading)]
+    if not shown:
+        raise SystemExit(f"study: {path.name} has no '## Problem' section; fill it from shared/templates/practice-item.md")
+    withheld = len(shown) < len(sections)
+    for heading, body in shown:
+        if found := foreign_heading(body):
+            body, withheld = body[: found[0]], True
         print(f"\n## {heading}\n")
         print(body.strip() or "[empty]")
     return withheld
@@ -514,7 +616,10 @@ def cmd_practice(study: Path, item: str = "") -> int:
     print(f"practice item: {target.relative_to(study).as_posix()}")
     withheld = show_problem(target)
     if withheld:
-        print("\n[hints and solution withheld; ask for either whenever you want it]")
+        print(
+            "\n[only the problem is shown. Hints, the solution, and whatever stands under a heading this tool does not "
+            "know are withheld; ask for any of it whenever you want, also if the problem looks incomplete]"
+        )
     append_event(study, {"type": "practice", "item": target.stem, "actor": "human"})
     print(f"\nrecord the attempt under '## Attempt record' in {target.relative_to(study).as_posix()}")
     return 0
@@ -581,7 +686,7 @@ def cmd_assess(study: Path, show: bool = False) -> int:
     record.write_text(
         f"# Mastery attempt {stamp}\n\n"
         f"Agreed task and criterion: {contract}\n"
-        "Help used: [fill in after the answer: none, or what help was given]\n"
+        f"Help used: {HELP_PLACEHOLDER}\n"
         f"{baseline_line}\n"
         f"Earlier attempts at this same task: {'; '.join(earlier) or 'none'}\n\n"
         f"## Task as administered\n\n{task}\n\n"
@@ -628,7 +733,9 @@ def cmd_revisit(study: Path, early: bool = False) -> int:
     if not early and (not due or due > today):
         print("to answer it now anyway: add --early")
         return 0
-    print(f"\n## Mastery task\n\n{shown_sections(study)[0] or '[no task recorded]'}")
+    task = agreed_sections(study)["mastery task"]
+    refuse_answer_in(task)
+    print(f"\n## Mastery task\n\n{task or '[no task recorded]'}")
     print("\n[keep the learning note closed until the answer is complete, then append the result under Reviews]")
     return 0
 
