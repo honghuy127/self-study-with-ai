@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -23,6 +24,7 @@ import build  # noqa: E402
 import contracts  # noqa: E402
 import docsgen  # noqa: E402
 import sync_runtimes  # noqa: E402
+import sync_skill  # noqa: E402
 
 
 def quiet(fn, *args, **kwargs):
@@ -155,6 +157,35 @@ class RuntimeSyncTests(unittest.TestCase):
                 meta = yaml.safe_load(parts[1])
                 self.assertIsInstance(meta, dict)
                 self.assertTrue(meta.get("description"))
+
+
+class SkillPinTests(unittest.TestCase):
+    """Refreshing the vendored scripts is a decision, so a newer checkout is news, not a failure."""
+
+    def check(self, checkout: str) -> tuple[int, str]:
+        with (
+            mock.patch.object(sync_skill, "skill_commit", return_value=checkout),
+            mock.patch.object(sync_skill, "GITHUB_PLAYBOOK", ROOT / "README.md"),
+        ):
+            return quiet(sync_skill.main, ["--check"])
+
+    def test_the_pin_records_a_full_commit(self) -> None:
+        self.assertRegex(sync_skill.recorded_commit(), r"\A[0-9a-f]{40}\Z")
+
+    def test_a_different_checkout_is_reported_and_passes(self) -> None:
+        code, out = self.check("f" * 40)
+        self.assertEqual(code, 0)
+        self.assertIn("run python3 tools/sync_skill.py", out)
+
+    def test_a_matching_checkout_says_so(self) -> None:
+        code, out = self.check(sync_skill.recorded_commit())
+        self.assertEqual(code, 0)
+        self.assertIn("match the checkout", out)
+
+    def test_a_missing_pin_fails(self) -> None:
+        with mock.patch.object(sync_skill, "recorded_commit", return_value=""):
+            code, _ = self.check("f" * 40)
+        self.assertEqual(code, 1)
 
 
 class ZoneGuardTests(unittest.TestCase):

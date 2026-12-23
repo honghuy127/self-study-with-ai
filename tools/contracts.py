@@ -84,6 +84,7 @@ TRANSITIONS = {
 # fixed before an assessment, and mastery needs evidence and a human decision.
 ENTRY_GATES = {
     "delegated": {
+        "summarizing": ("sources_approved",),
         "drafting": ("sources_approved", "notes_approved"),
         "review": ("draft_approved",),
         "done": ("review_signed_off",),

@@ -182,12 +182,20 @@ class StudyCliTests(unittest.TestCase):
             study.cmd_status_set(self.interactive, "assessing", "scope not approved yet")
         self.assertIn("status: scoped", self.read_manifest(self.interactive))
 
-    def test_status_set_delegated_drafting_requires_gates(self) -> None:
-        for transition in ("gathering", "summarizing"):
-            study.cmd_status_set(self.delegated, transition, "advancing")
-        with self.assertRaises(SystemExit):
-            study.cmd_status_set(self.delegated, "drafting", "notes not approved")
+    def test_status_set_delegated_summarizing_requires_the_sources_gate(self) -> None:
+        study.cmd_status_set(self.delegated, "gathering", "advancing")
+        with self.assertRaisesRegex(SystemExit, "sources_approved"):
+            study.cmd_status_set(self.delegated, "summarizing", "sources not approved")
+        self.assertIn("status: gathering", self.read_manifest(self.delegated))
         study.cmd_approve(self.delegated, "sources", "packet complete")
+        self.assertEqual(study.cmd_status_set(self.delegated, "summarizing", "gate approved"), 0)
+
+    def test_status_set_delegated_drafting_requires_gates(self) -> None:
+        study.cmd_status_set(self.delegated, "gathering", "advancing")
+        study.cmd_approve(self.delegated, "sources", "packet complete")
+        study.cmd_status_set(self.delegated, "summarizing", "advancing")
+        with self.assertRaisesRegex(SystemExit, "notes_approved"):
+            study.cmd_status_set(self.delegated, "drafting", "notes not approved")
         study.cmd_approve(self.delegated, "notes", "notes reviewed")
         self.assertEqual(study.cmd_status_set(self.delegated, "drafting", "gates approved"), 0)
         self.assertIn("status: drafting", self.read_manifest(self.delegated))
@@ -196,9 +204,9 @@ class StudyCliTests(unittest.TestCase):
         config = dict(DELEGATED_CONFIG, methodology="experimental", deliverables=["report"])
         experimental = scaffold(self.tmp, "2026-08_experimental", config)
         study.cmd_status_set(experimental, "gathering", "advancing")
+        study.cmd_approve(experimental, "sources", "ok")
         study.cmd_status_set(experimental, "summarizing", "advancing")
         study.cmd_status_set(experimental, "experimenting", "advancing")
-        study.cmd_approve(experimental, "sources", "ok")
         study.cmd_approve(experimental, "notes", "ok")
         with self.assertRaises(SystemExit):
             study.cmd_status_set(experimental, "drafting", "experiments gate still pending")
@@ -207,6 +215,7 @@ class StudyCliTests(unittest.TestCase):
 
     def test_status_set_refuses_experimenting_for_source_only(self) -> None:
         study.cmd_status_set(self.delegated, "gathering", "advancing")
+        study.cmd_approve(self.delegated, "sources", "ok")
         study.cmd_status_set(self.delegated, "summarizing", "advancing")
         with self.assertRaises(SystemExit):
             study.cmd_status_set(self.delegated, "experimenting", "source-only study")
@@ -216,6 +225,7 @@ class StudyCliTests(unittest.TestCase):
         config = dict(DELEGATED_CONFIG, methodology="experimental")
         experimental = scaffold(self.tmp, "2026-08_exp", config)
         study.cmd_status_set(experimental, "gathering", "advancing")
+        study.cmd_approve(experimental, "sources", "ok")
         study.cmd_status_set(experimental, "summarizing", "advancing")
         self.assertEqual(study.cmd_status_set(experimental, "experimenting", "methodology runs experiments"), 0)
         self.assertIn("status: experimenting", self.read_manifest(experimental))
@@ -281,8 +291,8 @@ class StudyCliTests(unittest.TestCase):
         study.cmd_status_set(self.delegated, "gathering", "advancing")
         self.assertEqual(study.cmd_status_set(self.delegated, "proposed", "restart contract"), 0)
         study.cmd_status_set(self.delegated, "gathering", "advancing")
-        study.cmd_status_set(self.delegated, "summarizing", "advancing")
         study.cmd_approve(self.delegated, "sources", "packet complete")
+        study.cmd_status_set(self.delegated, "summarizing", "advancing")
         study.cmd_approve(self.delegated, "notes", "notes reviewed")
         study.cmd_status_set(self.delegated, "drafting", "gates approved")
         self.assertEqual(study.cmd_status_set(self.delegated, "summarizing", "fix a note"), 0)

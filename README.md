@@ -47,11 +47,8 @@ pip install -r requirements.txt
 # The playbooks agents read when they gather, write, and review
 git clone https://github.com/honghuy127/cs-ai-research-skills.git ../cs-ai-research-skills
 
-python3 tools/check_all.py     # checks that everything is in place
+python3 tools/check_all.py     # should pass on a fresh clone
 ```
-
-If the check fails only because the playbooks are newer than the scripts copied
-from them, run `python3 tools/sync_skill.py` and check again.
 
 You can add these when you need them:
 

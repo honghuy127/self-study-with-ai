@@ -284,16 +284,6 @@ class SkillPlaybookReferenceTests(unittest.TestCase):
                         f"{path.name} cites {name}, which is neither a skill playbook nor a repo file",
                     )
 
-    def test_vendored_scripts_match_their_recorded_pin(self) -> None:
-        """The pin in UPSTREAM.md must name the commit actually checked out."""
-        import subprocess
-
-        head = subprocess.run(
-            ["git", "-C", str(SKILL), "rev-parse", "HEAD"], capture_output=True, text=True
-        ).stdout.strip()
-        pin = (ROOT / "tools" / "research" / "UPSTREAM.md").read_text(encoding="utf-8")
-        self.assertIn(head, pin, "tools/research/UPSTREAM.md does not record the checked-out commit")
-
 
 if __name__ == "__main__":
     unittest.main()
